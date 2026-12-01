@@ -313,27 +313,47 @@ export default function App() {
     setProducts(prev => prev.filter(x => x.id !== p.id))
   }
 
+  // A catalogue's public snapshot is separate from this browser's IndexedDB.
+  // Delete it first, so removing a catalogue from the admin can never leave a
+  // stale copy visible on the public site. A storage/network failure deliberately
+  // blocks the local deletion: keeping both copies is safer than claiming that a
+  // catalogue is gone while its public snapshot remains live.
+  const removePublishedSnapshot = async id => {
+    const res = await fetch(apiUrl(`/api/publish/${encodeURIComponent(id)}`), { method: 'DELETE' })
+    if (!res.ok && res.status !== 404) {
+      const body = await res.json().catch(() => ({}))
+      throw new Error(body.error ?? `HTTP ${res.status}`)
+    }
+  }
+
   const removeCategory = async () => {
     if (!confirm(`Delete the whole "${category.title}" category?\n\nThis removes it from the dashboard and category tabs, as well as every product, image, drawing, imported page header, and saved quality-check answer. The built-in layout remains available in the system.`)) return
-    setByCategory(prev => ({ ...prev, [categoryId]: [] }))
-    setChromeByCategory(prev => {
-      const next = { ...prev }
-      delete next[categoryId]
-      return next
-    })
-    setAcceptedByCategory(prev => {
-      const next = { ...prev }
-      delete next[categoryId]
-      return next
-    })
-    setDeletedCategories(prev => ({ ...prev, [categoryId]: true }))
     try {
+      setBusy('Removing public snapshot…')
+      await removePublishedSnapshot(categoryId)
+      setByCategory(prev => ({ ...prev, [categoryId]: [] }))
+      setChromeByCategory(prev => {
+        const next = { ...prev }
+        delete next[categoryId]
+        return next
+      })
+      setAcceptedByCategory(prev => {
+        const next = { ...prev }
+        delete next[categoryId]
+        return next
+      })
+      setDeletedCategories(prev => ({ ...prev, [categoryId]: true }))
       await Promise.all([removeCatalogue(categoryId), markCategoryDeleted(categoryId)])
+      setPublishedByCategory(prev => {
+        const next = { ...prev }
+        delete next[categoryId]
+        return next
+      })
       setShowDashboard(true)
       setSidebarOpen(false)
       setBusy('')
     } catch (e) {
-      setBusy(`Catalogue NOT fully deleted — ${e.message}`)
+      setBusy(`Catalogue NOT deleted — public copy is still protected: ${e.message}`)
     }
   }
 
@@ -347,11 +367,15 @@ export default function App() {
       'Reset ALL catalogues for a new demo?\n\n' +
       'This clears every product, photo, drawing, imported header and quality-check ' +
       'answer in EVERY catalogue in this browser — including any catalogue created ' +
-      'from an import. The dashboard stays blank, ready for a fresh upload. ' +
+      'from an import. It also removes every published copy from the public site. ' +
+      'The dashboard stays blank, ready for a fresh upload. ' +
       'This cannot be undone.'
     )) return
     setBusy('Resetting…')
     try {
+      // Public snapshots live outside IndexedDB. Clear them first so a demo
+      // reset cannot leave old company catalogues visible to public visitors.
+      await Promise.all(Object.keys(publishedByCategory).map(removePublishedSnapshot))
       await clearAll()
       // The two bespoke categories ship with real demo products baked into the
       // code (`category.seed`) as a fallback for "nothing stored yet" — an
@@ -370,6 +394,7 @@ export default function App() {
       setAcceptedByCategory({})
       setDeletedCategories(hidden)
       setCustomCategories({})
+      setPublishedByCategory({})
       setShowDashboard(true)
       setSidebarOpen(false)
       setBusy('')
