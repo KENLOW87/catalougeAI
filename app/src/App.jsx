@@ -575,8 +575,10 @@ export default function App() {
 
   // Ask the server what is currently published. Called on load and after every
   // publish/unpublish, so the dashboard badges reflect the server and not what this
-  // browser happens to remember clicking. A failure here is not worth a message:
-  // the badges simply stay absent rather than claiming a false state.
+  // browser happens to remember clicking. While loading, reconcile snapshots for
+  // every catalogue this admin has already deleted. This repairs stale public
+  // copies created before delete was wired to unpublish; it is intentionally one
+  // pass over the server list, not a one-catalogue-at-a-time manual action.
   const refreshPublished = async () => {
     try {
       const res = await fetch(apiUrl('/api/published'))
@@ -585,11 +587,23 @@ export default function App() {
       if (!Array.isArray(list)) return
       const out = {}
       for (const row of list) if (row?.categoryId) out[row.categoryId] = row
+      const staleIds = Object.keys(out).filter(id => deletedCategories[id])
+      if (staleIds.length) {
+        const results = await Promise.allSettled(staleIds.map(removePublishedSnapshot))
+        const failed = []
+        for (const [index, result] of results.entries()) {
+          if (result.status === 'fulfilled') delete out[staleIds[index]]
+          else failed.push(`${staleIds[index]}: ${result.reason?.message ?? result.reason}`)
+        }
+        if (failed.length) setBusy(`Public cleanup incomplete: ${failed.join(' · ')}`)
+      }
       setPublishedByCategory(out)
     } catch { /* server not reachable — show no badges */ }
   }
 
-  useEffect(() => { if (!print) refreshPublished() }, [])
+  useEffect(() => {
+    if (!print && hydrated) refreshPublished()
+  }, [print, hydrated, deletedCategories])
 
   // Publish every non-empty browser catalogue as separate requests. Sending all
   // image-heavy catalogues in one JSON body made the Render proxy return 502
