@@ -31,8 +31,9 @@ import { validateImportedAssociations } from './image-association.mjs'
 import {matchesRenderedPhoto} from './native-photo-evidence.mjs'
 import { attachImportEvidence, sourceDocumentFor } from './import-evidence.mjs'
 import { ocr, shutdownOcr } from './ocr.mjs'
-import { suggestDestination, suggestedCatalogue } from '../src/lib/route.js'
+import { suggestDestination, suggestedCatalogue, layoutDestination } from '../src/lib/route.js'
 import { popplerTool } from './poppler.mjs'
+import { identifyPdf, compareAgainstExpectation } from './catalogue-registry.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -55,15 +56,28 @@ const INGEST_CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../.cach
 // display name here made a verified extraction needlessly run from zero again.
 // Keep the destination and matched source reader in the key because those are
 // the only inputs that change the returned catalogue data.
-export const ingestCacheKey = (bytes, _filename, intoCategory, sourceProfile) => createHash('sha256')
-  .update(INGEST_CACHE_VERSION)
-  .update('\0')
-  .update(sourceProfile ?? '')
-  .update('\0')
-  .update(intoCategory ?? '')
-  .update('\0')
-  .update(bytes)
-  .digest('hex')
+//
+// `registration` joins them for a reason that is easy to miss: a cache hit
+// returns the whole stored result, ROUTING INCLUDED, before the routing block
+// ever runs. So an extraction cached before a document was registered would
+// keep handing back the destination it was given back then, and registering the
+// document would silently appear to do nothing. Anything the register can
+// change about the answer therefore has to be part of the key.
+// The registration is mixed in only when there IS one, so that adding this
+// parameter did not invalidate every result already cached for the documents
+// nobody has registered. Those are the slowest imports in the system and the
+// ones with no register entry to go stale.
+export const ingestCacheKey = (bytes, _filename, intoCategory, sourceProfile, registration = '') =>
+  createHash('sha256')
+    .update(INGEST_CACHE_VERSION)
+    .update('\0')
+    .update(sourceProfile ?? '')
+    .update('\0')
+    .update(intoCategory ?? '')
+    .update(registration ? '\0' + registration : '')
+    .update('\0')
+    .update(bytes)
+    .digest('hex')
 
 async function readIngestCache(key) {
   try {
@@ -787,6 +801,9 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
   // sourceProfileForPdf() to read, and falling through would keep only whole
   // pages (0 products) or spend paid AI on a layout already covered locally.
   let localOnlyKnownCatalogue = Boolean(sourceProfile)
+  // Set below if this document is one the register already knows, by its pages
+  // rather than its name. See catalogue-registry.mjs.
+  let registered = null
   let chrome = null        // the page header, lifted from the source PDF
   let client = null
   const getClient = () => {
@@ -825,6 +842,54 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     await writeFile(pdfPath, bytes)
     await rejectCatalogueAiExport(pdfPath)
 
+    // THE REGISTER COMES FIRST, because it is the only evidence here taken
+    // from the document itself.
+    //
+    // Everything above this point is a hint. `sourceProfileForImport()` reads
+    // the filename, and — ahead of it — the catalogue the admin happens to
+    // have open. Both can be wrong, and when the open catalogue is wrong it is
+    // actively dangerous: pointing a measured reader at a document it was not
+    // measured against does not fail, it SUCCEEDS at reading products that are
+    // not there. Uploading the genuine PU Stone catalogue with Light Stone on
+    // screen produced LS01-LS07 and ICP01 — ten products stamped with hardcoded
+    // Light Stone names over PU Stone artwork, with no warning of any kind.
+    //
+    // A registered document cannot be mistaken that way: its pages are matched
+    // against the pages we recorded, so the reader is chosen by what the file
+    // IS. Nothing is guessed, and an unregistered file simply falls through to
+    // the hints below exactly as before.
+    try {
+      registered = await identifyPdf(pdfPath)
+    } catch {
+      // The register is an accelerator and a safety net, never a dependency.
+      // If fingerprinting fails — poppler gone, sharp unavailable, file in an
+      // odd state — the import must continue through the ordinary detection
+      // path rather than refuse a PDF it could have read.
+      registered = null
+    }
+    if (registered?.entry) {
+      const { entry, match } = registered
+      if (sourceProfile && sourceProfile !== entry.sourceProfile) {
+        warnings.push(`This document is registered as ${entry.title}` +
+          (entry.sourceProfile
+            ? `, which is read by the ${entry.sourceProfile} layout, but ${sourceProfile} was about to be used`
+            : `, which no deterministic reader understands, but ${sourceProfile} was about to be used`) +
+          ` (${match.why}). The register was followed.`)
+      }
+      // Note the `= null` branch. A registered document with NO reader must have
+      // any hinted reader taken AWAY from it, not merely left unchanged — and
+      // the hint here most often came from whichever catalogue the admin had
+      // open. That is the whole fabrication case: the real PU Stone catalogue,
+      // uploaded with Light Stone on screen, was handed the Light Stone reader
+      // and returned LS01-LS07 and ICP01 over PU Stone artwork. We know what
+      // this document is, and we know nothing measured fits it, so it goes down
+      // the generic path where a page it cannot read is KEPT rather than
+      // invented.
+      sourceProfile = entry.sourceProfile ?? null
+      localOnlyKnownCatalogue = Boolean(sourceProfile)
+      onProgress(`Recognised ${entry.title} — ${match.why}.`)
+    }
+
     // Recognise a renamed deterministic supplier PDF before the expensive page
     // render.  This also lets the content cache work when the same PDF arrives
     // later with a different filename.
@@ -840,7 +905,10 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     // Unknown PDFs may depend on AI interpretation and must always go through
     // their normal review path.
     const cacheKey = localOnlyKnownCatalogue
-      ? ingestCacheKey(bytes, filename, intoCategory, sourceProfile)
+      ? ingestCacheKey(bytes, filename, intoCategory, sourceProfile,
+          registered?.entry
+            ? [registered.entry.id, registered.entry.category, registered.entry.sourceProfile].join('|')
+            : '')
       : null
     if (cacheKey) {
       const cached = await readIngestCache(cacheKey)
@@ -1015,7 +1083,12 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
           // A layout with no category of its own (the shape-based photo grid) lands
           // in whichever catalogue the user had open.
           const spec = ruled.spec.category ? ruled.spec : { ...ruled.spec, category: intoCategory }
-          products.push(adoptRuleProduct(p, products.length + 1, i + 1, spec))
+          // A named built-in layout states the catalogue it belongs to. That is
+          // evidence from the measured page geometry itself, so mark it: the
+          // name-based router must not be allowed to outvote it further down.
+          const adopted = adoptRuleProduct(p, products.length + 1, i + 1, spec)
+          if (ruled.spec.category) adopted.categoryFromSpec = ruled.spec.category
+          products.push(adopted)
         }
         warnings.push(...(ruled.warnings ?? []).map(w => `Page ${i + 1}: ${w}`))
         onProgress(`Page ${i + 1} read locally — no API call needed.`)
@@ -1113,7 +1186,12 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
           const p = preferNativePhotos(raw, nativePage, assetPage,
             localOnlyKnownCatalogue || trustedSpec,
             raw._spec?.startsWith('carbon-crystal-'))
-            products.push(adoptRuleProduct(p, products.length + 1, i + 1, spec))
+            // A named built-in layout states the catalogue it belongs to. That is
+            // evidence from the measured page geometry itself, so mark it: the
+            // name-based router must not be allowed to outvote it further down.
+            const adopted = adoptRuleProduct(p, products.length + 1, i + 1, spec)
+            if (ruled.spec.category) adopted.categoryFromSpec = ruled.spec.category
+            products.push(adopted)
           }
           warnings.push(`Page ${i + 1}: AI returned no products; kept ${ruled.products.length} local products.`)
           continue
@@ -1222,7 +1300,35 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     // carry `readBy: 'rules'`, so this never touches a named layout's own read.
     const names = products.filter(p => !p.isPage).map(p => p.name).filter(Boolean)
     const route = suggestDestination(chrome?.text ?? '', names, intoCategory, filename)
-    const destination = suggestedCatalogue(route, intoCategory)
+    let destination = suggestedCatalogue(route, intoCategory)
+    // Named layouts decide where their own products go; see layoutDestination().
+    const byLayout = layoutDestination(products)
+    if (byLayout) {
+      destination = { id: byLayout.id, title: byLayout.title, confident: true, why: byLayout.why }
+      if (byLayout.disagreement) warnings.push(byLayout.disagreement)
+    }
+    // And a document we have been shown before outranks even that: the layout
+    // says what KIND of pages these are, the register says which document they
+    // came from. Order of authority, strongest first: the register, the layout
+    // that read the pages, then the filename.
+    if (registered?.entry?.category) {
+      const { entry, match } = registered
+      destination = {
+        id: entry.category,
+        title: entry.title ?? entry.category,
+        confident: true,
+        why: [`this document is registered as ${entry.title ?? entry.category} — ${match.why}`],
+      }
+      for (const p of products) if (!p.categoryFromSpec) p.categoryId = entry.category
+      // Say so when a known document suddenly reads differently. Recording what
+      // a correct read produced is only worth doing if the difference is
+      // reported at the moment it appears.
+      warnings.push(...compareAgainstExpectation(entry, {
+        products: products.filter(p => !p.isPage).length,
+        keptPages: products.filter(p => p.isPage).length,
+        names: products.filter(p => !p.isPage).map(p => p.name),
+      }))
+    }
     for (const p of products) {
       if (!p.categoryId || p.readBy !== 'rules' || p.categoryId === intoCategory) {
         if (destination.confident) p.categoryId = destination.id
@@ -1269,7 +1375,14 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     const sourceDocument = sourceDocumentFor(bytes, filename, count)
     attachImportEvidence(products, sourceDocument)
     const photoTreatment = { processed: 0, preserved: 0, failed: 0, total: 0, warnings: [] }
-    const result = { products, pages: count, warnings, chrome, routing, photoTreatment }
+    // `sourceProfile` is the reader this import actually ran with, reported
+    // rather than left to be re-derived. The register needs the truth here:
+    // the Wainscoting specs declare neither a category nor a profile of their
+    // own, so reconstructing "which reader read this" from the products got
+    // null for a document that was in fact read with the wainscoting profile
+    // forced — and a register saying null would have taken that reader away on
+    // the next upload, quietly dropping it to a lower render resolution.
+    const result = { products, pages: count, warnings, chrome, routing, photoTreatment, sourceProfile }
     if (cacheKey) await writeIngestCache(cacheKey, result)
     onProgress('Done.')
     return result

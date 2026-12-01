@@ -1,8 +1,133 @@
 # GEOMETRA Catalogue AI — Handoff State
 
-Last saved: 11 November 2026 (Asia/Kuala_Lumpur)
+Last saved: 1 December 2026 (Asia/Kuala_Lumpur)
 
-## Latest handoff — read before the historical notes below
+## Latest handoff — 1 December 2026 — read this first
+
+The user is moving this work to Codex. Read **AGENTS.md in full** first; two new
+binding rules were added today (document register, and never letting the open
+catalogue choose a reader). Nothing below is committed — the working tree holds
+all of it. Preserve it.
+
+### What the user reported
+
+They uploaded the Light Stone catalogue and it imported into **PU Stone**.
+
+### Cause (confirmed by reproducing it, not inferred)
+
+Two independent defects, both fixed:
+
+1. `words()` in `app/src/lib/route.js` dropped two-character tokens without a
+   digit, so **"PU Stone" was identified by the single word "stone"**. Any
+   filename containing "stone" matched 100% of that family's words.
+   "Light Stone Panel (October 2026).pdf" scored PU Stone 1.00 against Light
+   Stone Wall Panel 0.67 and routed **confidently** to the wrong catalogue.
+2. The filename guess was allowed to outrank the measured reader that had just
+   read the pages. The Light Stone reader had the right answer all along.
+
+The user's 11 products sitting in PU Stone are genuine Light Stone data, just
+misfiled. A reconstruction produced the identical 11 items.
+
+### A — routing fixed (done, verified end to end)
+
+- `route.js`: short tokens kept; real noise belongs in `STOP`.
+- `route.js`: new `layoutDestination()`. Order of authority is now
+  **register → layout that read the pages → filename**.
+- `ingest.mjs`: products from a named layout carry `categoryFromSpec`.
+- Verified through a **restarted server** via `/api/ingest-pdf`, uploading a
+  rebuilt Light Stone PDF with `into=pu-stone` (the user's exact situation):
+  all 11 items routed to `light-stone-wall`, evidence cited the layout, zero
+  warnings, `aiFallback:false` so zero paid calls.
+- New test `server/test-route-destination.mjs` (7 parts). Proven to catch the
+  bug: reverting `words()` makes it fail with `pu-stone`.
+
+### B — document register (built, 13 catalogues registered, NOT yet verified end to end)
+
+New files:
+- `server/catalogue-fingerprint.mjs` — sha256 plus a 64-bit difference hash per
+  page, rendered at 20 DPI. Renaming cannot affect it.
+- `server/catalogue-registry.mjs` — `app/data/catalogue-registry.json`; match,
+  upsert, and `compareAgainstExpectation()`.
+- `server/register-catalogues.mjs` — CLI. Accepts a folder or one PDF, saves
+  after every file, skips already-registered documents, `--force` to re-read.
+  **Force-disables the AI fallback before importing `ingest.mjs`** — keep that.
+- `server/test-catalogue-registry.mjs` — 10 parts, all passing.
+
+Wired into `ingest.mjs` ahead of every filename/destination hint. The register
+also records `expect` (products, kept pages, product names); a changed read of
+a known document is reported by product code at import.
+
+The user's 13 catalogues (from `TESTING.zip`, extracted to the gitignored
+`app/.tmp/catalogues/`) are all registered.
+
+### A SERIOUS PRE-EXISTING BUG FOUND TODAY — verify the fix
+
+Uploading the **genuine PU Stone catalogue with Light Stone open** made
+`sourceProfileForCategory()` hand the Light Stone reader to a document it was
+never measured against. It did not fail — it **invented ten products**:
+LS01-LS07 and ICP01, hardcoded Light Stone names stamped over PU Stone artwork,
+with no warning. Confirmed by a real `/api/ingest` run. Not caused by today's
+changes (`git diff` does not touch `sourceProfileForImport`).
+
+The register is the fix: a registered document with no reader now has any
+hinted reader **taken away**, so it goes down the generic path where an
+unreadable page is kept rather than invented.
+
+**This is the main thing left to verify.** `app/.tmp/verify-registry.mjs` is
+written and ready; it checks three cases through the real HTTP route. Restart
+the server first — the running one predates these edits.
+
+### Left to do
+
+1. **Run `node .tmp/verify-registry.mjs`** against a freshly started server.
+   This is the one piece of today's work with no end-to-end proof behind it.
+3. **PVC Rattan Webbing (Jan 2026) is UNPLACED** and honestly so: `PARENTS` has
+   two Rattan Webbing families with identical titles, so no filename can choose
+   between them. It also has no reader — its two "products" (`EE`, `IM`) are
+   OCR noise. The user was asked whether to pin it to the Jan 2026 family and
+   had not answered.
+4. **Five families still have no deterministic reader**: MDF Wave Panel,
+   PU Stone, PVC Rattan Webbing, WPC Fluted Wall Panel, and Accessories
+   November (unforced). Their pages are kept whole, which is correct, not a
+   failure.
+5. `test-keep-pages` fails (4 checks). **Pre-existing** — confirmed failing
+   identically with today's changes stashed. Not investigated.
+
+### The register already pays for itself: Accessories 31 -> 38 products
+
+`sourceProfileForFilename()` only recognises Accessories filenames containing
+"march"/"mac", so **"Accessories (November 2026).pdf" was being read with no
+profile forced** — at the lower render resolution and without the trusted
+rendered-crop path. That read 31 products.
+
+Registered, the document is recognised by its pages, the `accessories-march`
+reader is applied, and it reads **38 products with 0 pages left over** — LED
+rails, H/T/END/W/CORNER/L profiles, Micro-Seam, Flat Bars, Brass Flat Bars.
+38 matches the 37-38 recorded in the November handoff for the user's own saved
+Accessories catalogue, so 38 is the right answer and 31 was an under-read.
+
+The entry now records `sourceProfile: accessories-march` with
+`expect.products: 38`. Both entries that needed re-registering (this one and
+`wainscoting-mirror-sept-2026`) are done; every entry now records the reader
+the import actually ran with.
+
+Worth considering separately: teaching `sourceProfileForFilename()` about
+"Accessories (November ...)" would fix unregistered copies too. Not done —
+keying off the register is the safer habit, and the filename gate is exactly
+what caused the photo cross-contamination bug on 11 November.
+
+### What was checked and is fine
+
+PVC Marble Sheet 3D reads 9 products, which is correct: each 3D page is one
+product whose name lists several codes (`3D-3A, 3B & 3C`). PVC Marble Sheet
+(Oct 2026) reads 23 products PV01-PV25 with 6 non-product pages kept. Two of
+its names read `PV003`/`PV006` against `PV01`-`PV25` elsewhere — possibly OCR,
+possibly how the supplier prints them; nobody has looked at the source page.
+The Ceiling Panel reader committed on 27 November genuinely works: 10 products.
+Newer supplier editions still match the older readers, so the layouts are
+stable across print dates.
+
+## Older handoff — 11 November 2026
 
 The user is continuing in Claude and asked to save everything and continue
 tomorrow. No new feature or redesign is pending. Preserve the working state;

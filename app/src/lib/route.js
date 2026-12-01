@@ -21,15 +21,23 @@ const CHILD_HINTS = []
 const STOP = new Set(['the', 'and', 'for', 'with', 'series', 'product', 'products',
   'catalogue', 'catalog', 'panel', 'size', 'mm', 'w', 'l', 't'])
 
-// Short tokens are dropped as noise — EXCEPT ones carrying a digit. "3D" is two
-// characters and is the only thing separating "PVC Marble Sheet" from "PVC Marble
-// Sheet 3D"; dropping it made the two families score identically, so every marble
-// import came back as an unresolvable tie.
+// Two-character tokens are KEPT. They used to be dropped as noise unless they
+// carried a digit ("3D" is the only thing separating "PVC Marble Sheet" from
+// "PVC Marble Sheet 3D"). That same rule also erased the "PU" from "PU Stone",
+// leaving that family identified by the single word "stone" — so ANY filename
+// containing "stone" matched 100% of its words and beat the family that actually
+// owned the file. "Light Stone Panel (October 2026).pdf" scored PU Stone 1.00
+// against Light Stone Wall Panel 0.67 and imported confidently into PU Stone.
+//
+// Keeping short tokens is safe: a score is hits/familyWords, so an extra word on
+// the TEXT side can never inflate a score. It can only match a family that has
+// that word in its own printed name. Real noise belongs in STOP, not in a length
+// rule that silently mutilates a two-word family name.
 const words = s => String(s ?? '')
   .toLowerCase()
   .replace(/[^a-z0-9\s]/g, ' ')
   .split(/\s+/)
-  .filter(w => !STOP.has(w) && (w.length > 2 || (w.length === 2 && /\d/.test(w))))
+  .filter(w => !STOP.has(w) && w.length > 1)
 
 /** Words that actually identify a family, e.g. "carbon crystal wall" → carbon, crystal, wall. */
 const familyWords = p => new Set(words(p.title))
@@ -115,6 +123,60 @@ export function suggestDestination(headerText = '', names = [], openId = null, f
     confident,
     child: childRanked[0] ?? null,
     openId,
+  }
+}
+
+/**
+ * A LAYOUT THAT RECOGNISED ITSELF OUTRANKS ITS FILENAME.
+ *
+ * suggestDestination() reads words off a filename and a lifted header. That is
+ * the right evidence for a PDF nothing recognised, and the only evidence there
+ * is for one. It is the WEAKEST evidence available for a PDF whose pages were
+ * just read, card by card, by a measured built-in layout that states the
+ * catalogue it belongs to.
+ *
+ * Letting the filename win here is not hypothetical. A supplier file named
+ * "Light Stone Panel (October 2026).pdf" was read correctly by the Light Stone
+ * reader — every LS/ICP code, every panel crop — then routed, confidently, into
+ * PU Stone, because the word "stone" matched that family's name. Ten products
+ * and the cover landed in the wrong catalogue while the reader that produced
+ * them had known the answer all along.
+ *
+ * So when named layouts read the pages, those layouts decide and the filename is
+ * not consulted. If two named layouts both matched, the one that read the most
+ * products wins and the disagreement is returned rather than silently resolved.
+ *
+ * @param products  drafts; those from a named layout carry `categoryFromSpec`
+ * @returns null when nothing was read by a named layout, otherwise
+ *          { id, title, confident: true, why, votes, disagreement }
+ */
+export function layoutDestination(products = []) {
+  const votes = new Map()
+  for (const p of products) {
+    if (!p?.categoryFromSpec) continue
+    votes.set(p.categoryFromSpec, (votes.get(p.categoryFromSpec) ?? 0) + 1)
+  }
+  if (!votes.size) return null
+
+  const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+  const [id, count] = ranked[0]
+  const parent = PARENTS.find(x => x.id === id)
+  const title = parent ? parentLabel(parent) : id
+  return {
+    id,
+    title,
+    confident: true,
+    why: [`the page layout matched the built-in ${title} reader` +
+      ` (${count} product${count === 1 ? '' : 's'} read from measured source boxes)`],
+    votes: Object.fromEntries(ranked),
+    // Two named layouts in one PDF is legitimate but worth saying out loud:
+    // each product keeps its OWN layout's catalogue, so the single destination
+    // shown on the review screen cannot be the whole truth.
+    disagreement: ranked.length > 1
+      ? `This PDF matched more than one known layout (` +
+        ranked.map(([k, v]) => `${k}: ${v}`).join(', ') +
+        `). Products keep their own layout's catalogue; the destination shown is the largest.`
+      : null,
   }
 }
 

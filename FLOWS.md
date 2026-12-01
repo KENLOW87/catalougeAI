@@ -78,11 +78,32 @@ combined file cannot differ from the individual ones.
 
 ### Choosing the destination
 
-The import checks the page header and product codes/names against the catalogue
-families. A clear match is shown before Apply, for example **Accessories ~ LED** or
-**PVC Marble Sheet 3D**. An ambiguous match remains in the currently open catalogue
-and is marked as needing confirmation; it is never silently assigned to a new one.
-Existing category-specific readers remain authoritative.
+Three kinds of evidence, strongest first. Whichever answers first wins, and the
+review screen prints the reason under **Evidence**.
+
+```
+1. the register   — these exact pages are a document we have been shown before
+2. the layout     — a measured reader understood these pages and names its family
+3. the filename   — the words in the name, matched against the thirteen families
+```
+
+**The register** (`app/data/catalogue-registry.json`) identifies a document by a
+perceptual hash of each page, so renaming it changes nothing. It also records what
+a correct read produced, so a known document that suddenly reads differently is
+reported by product code at import rather than discovered later in a published PDF.
+Add documents with `node server/register-catalogues.mjs <folder>`.
+
+**The layout** is next, because a reader that just read the cards knows more than
+any filename does. This matters: "Light Stone Panel (October 2026).pdf" was read
+correctly by the Light Stone reader and then filed under PU Stone, because the word
+"stone" matched that family's name.
+
+**The filename** is the last resort and the only evidence an unknown PDF carries.
+An ambiguous match remains in the currently open catalogue and is marked as needing
+confirmation; it is never silently assigned to a new one.
+
+The destination stays a suggestion. The admin can change it in the review screen
+before Apply.
 
 An image upload follows the same review path. It is read with local OCR, attached as
 the product photo, and left as a draft so the admin can correct the name and add a
