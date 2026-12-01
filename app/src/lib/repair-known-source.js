@@ -51,7 +51,10 @@ const LIGHT_STONE_CODES = new Map([
   ['LS07', 4], ['ICP01', 5],
 ])
 
-const LIGHT_STONE_ASSET_VERSION = '2026-11-27-source-crops-v1'
+// Product/backlit crops were remeasured from the supplier pages.  The previous
+// assets included the printed Thickness/3000K captions at the top of several
+// panels, so bump the URL revision to make already-saved records reload them.
+const LIGHT_STONE_ASSET_VERSION = '2026-12-01-product-only-crops-v2'
 const lightStoneAsset = (code, role) => `/assets/source/light-stone-wall/${code.toLowerCase()}-${role}.png?v=${LIGHT_STONE_ASSET_VERSION}`
 
 function lightStoneCode(product) {

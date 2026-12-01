@@ -554,6 +554,9 @@ const lightStonePairSpec = (page, names, photos, options = {}) => ({
         valueByAnchor: names.map(() => 'Size : 1220mm x 2440mm'), box: { x: 0, y: 22, w: 98, h: 10 } },
       { key: 'third', type: 'text', required: true,
         valueByAnchor: names.map(() => page === 5 ? 'Thickness : 2mm' : 'Thickness : 5mm'), box: { x: 0, y: 30, w: 98, h: 10 } },
+      // These measured rectangles are page coordinates, not offsets from the
+      // badge.  Keeping them absolute is important on the two-up Light Stone
+      // sheets: the printed Size/Thickness lines sit above the panel photo.
       { key: 'photo', type: 'photo', source: true, absolute: true, boxByAnchor: photos.map(pair => pair.main) },
     ],
     examplesByAnchor: photos.map(pair => [
@@ -564,6 +567,39 @@ const lightStonePairSpec = (page, names, photos, options = {}) => ({
       ? { supportStripByAnchor: names.map(() => options.supportStrip),
           supportCaptionByAnchor: names.map(() => options.supportCaption ?? '') }
       : {}),
+  }],
+})
+
+// February 2026 is a shorter three-page Light Stone PDF.  It shares the same
+// family/category as the October edition, but its page 2 has only LS01-LS03
+// and page 3 has ICP01.  Do not make the five-page reader invent LS04-LS06
+// cards when this edition is uploaded.
+const lightStoneFebPairSpec = (page, names, photos, options = {}) => ({
+  id: `light-stone-wall-feb-2026-page-${page}`,
+  title: `Light Stone Wall Panel (Feb 2026) page ${page}`,
+  category: 'light-stone-wall',
+  sourceProfile: 'light-stone-wall',
+  sourceVariant: 'feb-2026',
+  productShape: 'generic',
+  builtin: true,
+  sourcePriority: 40,
+  expectedAnchorCount: names.length,
+  anchor: { type: 'fixed', pages: [page], boxes: options.anchors },
+  kinds: [{
+    id: `light-stone-wall-feb-2026-cards-${page}`,
+    fields: [
+      { key: 'name', type: 'text', required: true, valueByAnchor: names,
+        codeByAnchor: options.codes, box: { x: 0, y: 0, w: 98, h: 22 } },
+      { key: 'subtitle', type: 'text', required: true,
+        valueByAnchor: names.map(() => 'Size : 1220mm x 2440mm'), box: { x: 0, y: 22, w: 98, h: 10 } },
+      { key: 'third', type: 'text', required: true,
+        valueByAnchor: names.map(() => `Thickness : ${options.thickness ?? '5mm'}`), box: { x: 0, y: 30, w: 98, h: 10 } },
+      { key: 'photo', type: 'photo', source: true, absolute: true, boxByAnchor: photos.map(pair => pair.main) },
+    ],
+    examplesByAnchor: photos.map(pair => [
+      { box: pair.example, caption: '', role: 'usage' },
+      ...(pair.examples ?? []).map(box => ({ box, caption: '', role: 'usage' })),
+    ]),
   }],
 })
 
@@ -587,10 +623,10 @@ const LIGHT_STONE_SPECS = [
   lightStonePairSpec(2,
     ['LS01 - White Crystal', 'LS02 - Celeste Gold', 'LS03 - Golden Vein', 'LS04 - Gold dust'],
     [
-      { main: lightStonePanel(5, 53), example: lightStonePanel(54, 53) },
-      { main: lightStonePanel(108, 53), example: lightStonePanel(157, 53) },
-      { main: lightStonePanel(6, 179), example: lightStonePanel(54, 179) },
-      { main: lightStonePanel(108, 179), example: lightStonePanel(157, 179) },
+      { main: lightStonePanel(5, 54, 47, 97), example: lightStonePanel(54, 54, 47, 97) },
+      { main: lightStonePanel(108, 54, 47, 97), example: lightStonePanel(157, 54, 47, 97) },
+      { main: lightStonePanel(6, 181, 47, 97), example: lightStonePanel(54, 181, 47, 97) },
+      { main: lightStonePanel(108, 181, 47, 97), example: lightStonePanel(157, 181, 47, 97) },
     ], {
       codes: ['LS01', 'LS02', 'LS03', 'LS04'],
       anchors: [lightStoneCard(3, 34), lightStoneCard(107, 34), lightStoneCard(3, 158, 100, 137), lightStoneCard(107, 158, 100, 137)],
@@ -598,8 +634,8 @@ const LIGHT_STONE_SPECS = [
   lightStonePairSpec(3,
     ['LS05 - Aurora Bloom', 'LS06 - Aqua Lux', 'LS04N - Gold Dust 3D', 'LS05N - Aurora Bloom 3D'],
     [
-      { main: lightStonePanel(7, 53), example: lightStonePanel(54, 53) },
-      { main: lightStonePanel(108, 53), example: lightStonePanel(157, 53) },
+      { main: lightStonePanel(7, 53, 47, 97), example: lightStonePanel(54, 56, 47, 94) },
+      { main: lightStonePanel(108, 53, 47, 97), example: lightStonePanel(157, 56, 47, 94) },
       // The source "New" badge sits over the seam between the two panels. Keep
       // that badge out of the product crops; it is a label, not panel artwork.
       { main: lightStonePanel(7, 191, 47, 90), example: lightStonePanel(55, 191, 47, 90) },
@@ -640,6 +676,46 @@ const LIGHT_STONE_SPECS = [
     }),
 ]
 
+const LIGHT_STONE_FEB_SPECS = [
+  {
+    id: 'light-stone-wall-feb-2026-cover',
+    title: 'Light Stone Wall Panel (Feb 2026) cover / materials',
+    category: 'light-stone-wall',
+    sourceProfile: 'light-stone-wall',
+    sourceVariant: 'feb-2026',
+    builtin: true,
+    nonProductPages: [1],
+    nonProductEvidence: { 1: [/LIGHT\s*STONE\s*WALL\s*PANEL/i] },
+  },
+  lightStoneFebPairSpec(2,
+    ['LS01 - White Crystal', 'LS02 - Celeste Gold', 'LS03 - Golden Vein'],
+    [
+      { main: { x: 5, y: 54, w: 47, h: 96 }, example: { x: 54, y: 54, w: 47, h: 96 } },
+      { main: { x: 108, y: 54, w: 47, h: 96 }, example: { x: 157, y: 54, w: 47, h: 96 } },
+      { main: { x: 6, y: 180, w: 47, h: 96 }, example: { x: 54, y: 180, w: 47, h: 96 } },
+    ], {
+      codes: ['LS01', 'LS02', 'LS03'],
+      anchors: [
+        { x: 3, y: 34, w: 100, h: 121 },
+        { x: 107, y: 34, w: 100, h: 121 },
+        { x: 3, y: 158, w: 100, h: 139 },
+      ],
+    }),
+  lightStoneFebPairSpec(3, ['ICP01 - Opal Ice'], [{
+    main: { x: 6, y: 49, w: 43, h: 86 },
+    example: { x: 50, y: 49, w: 43, h: 86 },
+    examples: [
+      { x: 111, y: 49, w: 36, h: 39 },
+      { x: 149, y: 49, w: 55, h: 39 },
+      { x: 111, y: 95, w: 93, h: 33 },
+    ],
+  }], {
+    codes: ['ICP01'],
+    thickness: '2mm',
+    anchors: [{ x: 4, y: 34, w: 100, h: 125 }],
+  }),
+]
+
 export const BUILTIN_SPECS = [
   ...ACCESSORIES_MARCH_SPECS,
   ...CARBON_CRYSTAL_SPECS,
@@ -650,6 +726,7 @@ export const BUILTIN_SPECS = [
   ...ACOUSTIC_PANEL_SPECS,
   ...ACOUSTIC_PANEL_2024_SPECS,
   ...LIGHT_STONE_SPECS,
+  ...LIGHT_STONE_FEB_SPECS,
   {
     // These pages are catalogue material, but contain no product cards. They
     // stay in the exported flow as whole pages and must never trigger AI OCR.

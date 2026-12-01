@@ -48,7 +48,7 @@ const execFileAsync = promisify(execFile)
 // Bump whenever the stored shape of a known-source result changes. The 3D
 // reader now preserves each composed A/B/C source photo instead of reusing
 // the old split-panel extraction.
-const INGEST_CACHE_VERSION = 'local-read-v17-ceiling-panel-reader'
+const INGEST_CACHE_VERSION = 'local-read-v19-light-stone-product-crops'
 const INGEST_CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../.cache/ingest')
 
 // The PDF bytes are the identity of an import.  The supplier often uploads the
@@ -234,6 +234,24 @@ async function sourceProfileForPdf(pdfPath, filename = '') {
     // source of truth when a PDF has no text layer.
   }
   return null
+}
+
+// The Light Stone family has two supplier editions with different page counts.
+// Resolve the edition from the PDF itself before consulting the cache or reader;
+// filename/category hints alone are not safe because users frequently rename
+// files and upload them from a different open catalogue.
+async function sourceVariantForPdf(pdfPath, sourceProfile) {
+  if (sourceProfile !== 'light-stone-wall') return null
+  try {
+    const info = String((await run('pdfinfo', [pdfPath])).stdout ?? '')
+    const pages = Number(info.match(/^Pages:\s*(\d+)/mi)?.[1] ?? 0)
+    if (pages !== 3) return null
+    const { stdout } = await run('pdftotext', ['-f', '1', '-l', '3', '-layout', pdfPath, '-'])
+    const text = String(stdout ?? '')
+    return /LS0?1|LS0?2|LS0?3/i.test(text) && /ICP0?1/i.test(text) ? 'feb-2026' : null
+  } catch {
+    return null
+  }
 }
 
 export function isKnownLocalCatalogueFilename(filename = '') {
@@ -797,6 +815,7 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
   // A card upload has an explicit destination. The helper also protects an
   // explicitly named 3D source from a generic PVC destination id.
   let sourceProfile = sourceProfileForImport(intoCategory, filename)
+  let sourceVariant = null
   // This is essential for scanned/image-only PDFs: there is no text for
   // sourceProfileForPdf() to read, and falling through would keep only whole
   // pages (0 products) or spend paid AI on a layout already covered locally.
@@ -897,15 +916,17 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
       sourceProfile = await sourceProfileForPdf(pdfPath, filename)
       localOnlyKnownCatalogue = Boolean(sourceProfile)
     }
+    sourceVariant = await sourceVariantForPdf(pdfPath, sourceProfile)
     onProgress(sourceProfile
-      ? `Using local reader profile: ${sourceProfile}…`
+      ? `Using local reader profile: ${sourceProfile}${sourceVariant ? ` (${sourceVariant})` : ''}…`
       : 'No known local reader matched; checking the generic layout…')
 
     // Cache only layouts that are fully deterministic and explicitly known.
     // Unknown PDFs may depend on AI interpretation and must always go through
     // their normal review path.
     const cacheKey = localOnlyKnownCatalogue
-      ? ingestCacheKey(bytes, filename, intoCategory, sourceProfile,
+      ? ingestCacheKey(bytes, filename, intoCategory,
+          sourceVariant ? `${sourceProfile}:${sourceVariant}` : sourceProfile,
           registered?.entry
             ? [registered.entry.id, registered.entry.category, registered.entry.sourceProfile].join('|')
             : '')
@@ -1010,6 +1031,7 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
         ruled = await readWithRules(assetPage, onProgress, i + 1, {
           sourceImage: readImage(visionPages[i]),
           sourceProfile,
+          sourceVariant,
         })
       } catch (e) {
         warnings.push(`Page ${i + 1}: the local reader failed (${e.message}); using the AI reader.`)

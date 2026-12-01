@@ -87,7 +87,7 @@ function mergeAugmentProducts(base, extras) {
  * Picks the layout that best fits this page and reads it.
  * @returns { spec, products, warnings } or { spec: null } when nothing matches
  */
-export async function readWithRules(page, onProgress = () => {}, pageNo = null, {sourceImage=page, sourceProfile=null}={}) {
+export async function readWithRules(page, onProgress = () => {}, pageNo = null, {sourceImage=page, sourceProfile=null, sourceVariant=null}={}) {
   // Record what EVERY layout made of the page, including the ones that found
   // nothing. When a read fails, "no layout matched" on its own is useless — the
   // counts say whether the page was not recognised at all, or recognised and then
@@ -116,9 +116,15 @@ export async function readWithRules(page, onProgress = () => {}, pageNo = null, 
     'light-stone-wall': id => id.startsWith('light-stone-wall-'),
     'wainscoting': id => id.startsWith('wainscoting-'),
   }[sourceProfile]
-  const availableSpecs = sourceScopedProfiles.has(sourceProfile)
+  const familySpecs = sourceScopedProfiles.has(sourceProfile)
     ? BUILTIN_SPECS.filter(s => s.sourceProfile === sourceProfile || profileSpec?.(s.id))
     : BUILTIN_SPECS
+  // A family can have multiple measured supplier editions.  Once ingest has
+  // identified an edition, only that edition's specs may compete; otherwise a
+  // three-page Light Stone PDF can be read by the older five-page template.
+  const availableSpecs = sourceVariant
+    ? familySpecs.filter(s => s.sourceVariant === sourceVariant)
+    : familySpecs.filter(s => !s.sourceVariant)
 
   // Several known families use page 1 as cover/materials, so page number alone
   // cannot choose which non-product fingerprint to trust. Try every matching
