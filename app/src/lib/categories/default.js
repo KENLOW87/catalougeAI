@@ -172,9 +172,10 @@ export function defaultCategoryFor(parent, chrome = null) {
           continue
         }
         // Ceiling Panel source sheets have a product photo, a technical/profile
-        // reference and (on selected products) an installation image. Four
-        // narrow cards made all three roles unreadable, so keep source order but
-        // place two products per row with a generous fitted band.
+        // reference and (on selected products) an installation image. Splitting
+        // a page into two three-column cards made every visual unreadably narrow.
+        // Keep the source page and product order, but give each product one full
+        // row so all three visual roles have useful width without adding pages.
         if (product.sourceLayout === 'ceiling-panel') {
           const sourcePage = product.sourcePage
           const sourceProducts = [product]
@@ -185,13 +186,12 @@ export function defaultCategoryFor(parent, chrome = null) {
             itemIndex++
           }
           flushPage()
-          const sourceRows = []
-          for (let i = 0; i < sourceProducts.length; i += 2) sourceRows.push(sourceProducts.slice(i, i + 2))
+          const sourceRows = sourceProducts.map(sourceProduct => [sourceProduct])
           const sourceGap = 4
           const availableSource = PAGE_H - flowTop - BOTTOM_MARGIN - sourceGap * (sourceRows.length - 1)
           const sourceRowH = Math.floor(availableSource / sourceRows.length)
           pages.push({ index: pages.length + 1, rows: sourceRows, blocks: [], rowH: sourceRowH,
-            rowHeights: sourceRows.map(() => sourceRowH), rowGap: sourceGap, columns: 2, sourcePage })
+            rowHeights: sourceRows.map(() => sourceRowH), rowGap: sourceGap, columns: 1, sourcePage })
           continue
         }
         // Carbon Crystal's edge-profile sheet is one source page with three
