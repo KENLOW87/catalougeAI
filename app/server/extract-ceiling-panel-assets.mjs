@@ -57,6 +57,10 @@ const cut = (page, box, erasers = []) => {
 }
 
 const assets = {
+  // The page chrome must stop before the first CP product badge.  Taking a
+  // previously saved/derived chrome band allowed the next source row (WCE01 /
+  // WCE02) to leak into page 2 above the CP cards.
+  'header.png': [2, { x: 0, y: 0, w: 210, h: 28 }],
   'cp01-photo.png': [2, { x: 7, y: 52, w: 91, h: 25 }],
   'cp01-drawing.png': [2, { x: 3, y: 78, w: 99, h: 17 }],
   'cp02-photo.png': [2, { x: 107, y: 52, w: 91, h: 25 }],

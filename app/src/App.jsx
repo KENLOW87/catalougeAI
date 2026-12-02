@@ -15,7 +15,7 @@ import {
 import { apiUrl } from './lib/api.js'
 import { repairSourcePlacement } from './lib/repair-source-placement.js'
 import { upsertSeriesProduct } from './lib/product-order.js'
-import { repairLegacyAccessoriesProducts } from './lib/repair-known-source.js'
+import { repairLegacyAccessoriesProducts, repairKnownSourceChrome } from './lib/repair-known-source.js'
 import { resolveCategory } from './lib/resolveCategory.js'
 import { loadAll, saveCatalogue, saveChrome, saveAccepted, removeCatalogue, markCategoryDeleted, restoreCategory, saveCustomCategory, removeCustomCategory, clearAll, importAll } from './lib/store.js'
 
@@ -198,6 +198,16 @@ export default function App() {
       for (const [id,list] of Object.entries(saved)) {
         const repaired=repairLegacyAccessoriesProducts(id, repairSourcePlacement(list))
         if (repaired !== list) { await saveCatalogue(id,repaired); saved[id]=repaired }
+      }
+      // Known source layouts keep their trusted page chrome too.  Repair the
+      // saved Ceiling header before rendering so a legacy tall band cannot leak
+      // WCE labels into the CP page, and make the same rule durable for reloads.
+      for (const id of new Set([...Object.keys(saved), ...Object.keys(chromes)])) {
+        const repairedChrome = repairKnownSourceChrome(id, chromes[id])
+        if (repairedChrome !== chromes[id]) {
+          chromes[id] = repairedChrome
+          await saveChrome(id, repairedChrome)
+        }
       }
       if (!alive) return
       setByCategory(prev => ({ ...prev, ...saved }))
@@ -514,11 +524,12 @@ export default function App() {
     await Promise.all(Object.entries(byCat).map(([id, list]) => saveCatalogue(id, list)))
     setByCategory(prev => ({ ...prev, ...byCat }))
     // A header only belongs to a catalogue that has no bespoke template of its own.
-    if (chrome) {
+    if (chrome || Object.keys(byCat).includes('ceiling-panel')) {
       for (const id of Object.keys(byCat)) {
         if (CATEGORIES[id]) continue
-        setChromeByCategory(prev => ({ ...prev, [id]: chrome }))
-        await saveChrome(id, chrome)
+        const repairedChrome = repairKnownSourceChrome(id, chrome)
+        setChromeByCategory(prev => ({ ...prev, [id]: repairedChrome }))
+        await saveChrome(id, repairedChrome)
       }
     }
     const ids = Object.keys(byCat)

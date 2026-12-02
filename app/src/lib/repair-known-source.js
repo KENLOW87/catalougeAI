@@ -47,6 +47,7 @@ export function repairLegacyAccessoriesProducts(categoryId, products) {
 // future PDF upload. A previous product is backed up once; after this marker the
 // admin's later edits are left alone.
 const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v2'
+const CEILING_PANEL_HEADER_VERSION = '2026-12-02-source-header-v1'
 const CEILING_PANEL_ASSETS = {
   CP01: { page: 2, photo: 'cp01', drawing: 'cp01', example: 'cp01' },
   CP02: { page: 2, photo: 'cp02', drawing: 'cp02' },
@@ -61,6 +62,20 @@ const CEILING_PANEL_ASSETS = {
 }
 const ceilingAsset = (key, role) => `/assets/source/ceiling-panel/${key}-${role}.png?v=${CEILING_PANEL_ASSET_VERSION}`
 const ceilingCode = product => String(product?.code ?? product?.name ?? '').match(/\b(CP\d{2}|WCE\d{2}|CLP\d{2})\b/i)?.[1]?.toUpperCase() ?? null
+
+// Ceiling's source pages repeat the same short banner, but an older import
+// saved a taller band that included the next page's WCE01/WCE02 labels. Keep a
+// trusted local header for both existing records and every future import.
+export function repairKnownSourceChrome(categoryId, chrome) {
+  if (categoryId !== 'ceiling-panel') return chrome
+  const repaired = {
+    image: `/assets/source/ceiling-panel/header.png?v=${CEILING_PANEL_HEADER_VERSION}`,
+    heightMm: 28,
+  }
+  return chrome?.image === repaired.image && Number(chrome?.heightMm) === repaired.heightMm
+    ? chrome
+    : repaired
+}
 
 function repairLegacyCeilingPanelProducts(categoryId, products) {
   if (categoryId !== 'ceiling-panel') return products
