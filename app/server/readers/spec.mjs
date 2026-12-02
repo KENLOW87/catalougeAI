@@ -9,7 +9,7 @@
 // spec is resolution-independent: measured on a 200 DPI preview, applied to a 400
 // DPI render.
 
-import { crop, toBuffer, inkFromBright } from '../imageops.mjs'
+import { crop, keepLargestBlob, toBuffer, inkFromBright } from '../imageops.mjs'
 import { PNG } from 'pngjs'
 import { splitStrip } from '../split-strip.mjs'
 import { ocr, ocrLabel } from '../ocr.mjs'
@@ -844,6 +844,7 @@ export async function readWithSpec(page, spec) {
             const localBox = { x: px(erase.x) - photoBox.x, y: px(erase.y) - photoBox.y, w: px(erase.w), h: px(erase.h) }
             dyn = erase.mode === 'blend' ? blendOut(dyn, localBox) : whiteOut(dyn, localBox)
           }
+          if (f.trimByAnchor?.[anchorIndex]) dyn = keepLargestBlob(dyn, { white: 244, closeRadius: 5 })
           product[f.key] = f.source ? dataUrl(dyn) : dataUrl(cleanPhoto(dyn))
         } else {
           rememberSourceBox(product, f.key, b)
@@ -853,6 +854,7 @@ export async function readWithSpec(page, spec) {
             const localBox = { x: px(erase.x) - b.x, y: px(erase.y) - b.y, w: px(erase.w), h: px(erase.h) }
             image = erase.mode === 'blend' ? blendOut(image, localBox) : whiteOut(image, localBox)
           }
+          if (f.trimByAnchor?.[anchorIndex]) image = keepLargestBlob(image, { white: 244, closeRadius: 5 })
           product[f.key] = f.source ? dataUrl(image) : dataUrl(cleanPhoto(image))
         }
       } else if (f.type === 'lineart') {

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { crop, readImage, toBuffer } from './imageops.mjs'
+import { crop, keepLargestBlob, readImage, toBuffer } from './imageops.mjs'
 
 const [page2Path, page3Path, page4Path] = process.argv.slice(2)
 if (!page2Path || !page3Path || !page4Path) {
@@ -73,19 +73,25 @@ const assets = {
   'wce01-drawing.png': [3, { x: 12, y: 128, w: 80, h: 49 }],
   'wce02-photo.png': [3, { x: 113, y: 61, w: 77, h: 45 }],
   'wce02-drawing.png': [3, { x: 106, y: 161, w: 93, h: 19 }, [{ x: 147, y: 160, w: 53, h: 10 }]],
-  'clp01-photo.png': [4, { x: 14, y: 62, w: 84, h: 36 }, [{ x: 78, y: 70, w: 20, h: 10, mode: 'blend' }]],
-  'clp01-drawing.png': [4, { x: 8, y: 101, w: 92, h: 18 }],
-  'clp02-photo.png': [4, { x: 108, y: 62, w: 88, h: 36 }, [{ x: 172, y: 70, w: 22, h: 10, mode: 'blend' }]],
-  'clp02-drawing.png': [4, { x: 106, y: 101, w: 94, h: 18 }],
-  'clp03-photo.png': [4, { x: 14, y: 168, w: 84, h: 36 }, [{ x: 78, y: 176, w: 20, h: 10, mode: 'blend' }]],
-  'clp03-drawing.png': [4, { x: 8, y: 207, w: 92, h: 18 }],
-  'clp04-photo.png': [4, { x: 108, y: 168, w: 88, h: 36 }, [{ x: 172, y: 176, w: 22, h: 10, mode: 'blend' }]],
-  'clp04-drawing.png': [4, { x: 106, y: 207, w: 94, h: 18 }],
+  // The old CLP rectangles started inside the angled board and ended before
+  // its far edge.  They also blended the printed New badge into the product,
+  // leaving a visible smear.  These boxes cover the complete board only;
+  // the lower H/End profile references remain in the drawing crop.
+  'clp01-photo.png': [4, { x: 10, y: 59, w: 92, h: 51 }, [], { keepLargest: true }],
+  'clp01-drawing.png': [4, { x: 7, y: 106, w: 95, h: 24 }],
+  'clp02-photo.png': [4, { x: 104, y: 59, w: 96, h: 51 }, [], { keepLargest: true }],
+  'clp02-drawing.png': [4, { x: 103, y: 106, w: 97, h: 24 }],
+  'clp03-photo.png': [4, { x: 10, y: 165, w: 92, h: 51 }, [], { keepLargest: true }],
+  'clp03-drawing.png': [4, { x: 7, y: 212, w: 95, h: 24 }],
+  'clp04-photo.png': [4, { x: 104, y: 165, w: 96, h: 51 }, [], { keepLargest: true }],
+  'clp04-drawing.png': [4, { x: 103, y: 212, w: 97, h: 24 }],
   'cp01-display.png': [2, { x: 0, y: 256, w: 210, h: 41 }],
   'wce01-display.png': [3, { x: 14, y: 188, w: 182, h: 91 }],
 }
 
-for (const [name, [pageNo, box, erasers = []]] of Object.entries(assets)) {
-  await writeFile(join(outputDir, name), cut(pages[pageNo], box, erasers))
+for (const [name, [pageNo, box, erasers = [], options = {}]] of Object.entries(assets)) {
+  let image = readImage(cut(pages[pageNo], box, erasers))
+  if (options.keepLargest) image = keepLargestBlob(image, { white: 244, closeRadius: 5 })
+  await writeFile(join(outputDir, name), toBuffer(image))
 }
 console.log(`Wrote ${Object.keys(assets).length} Ceiling Panel source assets to ${outputDir}`)

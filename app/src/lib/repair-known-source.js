@@ -46,14 +46,14 @@ export function repairLegacyAccessoriesProducts(categoryId, products) {
 // the app so an already-imported catalogue is corrected on load as well as on a
 // future PDF upload. A previous product is backed up once; after this marker the
 // admin's later edits are left alone.
-const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v2'
+const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v3'
 const CEILING_PANEL_HEADER_VERSION = '2026-12-02-source-header-v1'
 const CEILING_PANEL_ASSETS = {
-  CP01: { page: 2, photo: 'cp01', drawing: 'cp01', example: 'cp01' },
+  CP01: { page: 2, photo: 'cp01', drawing: 'cp01', support: 'cp01', supportCaption: 'CP01 installation' },
   CP02: { page: 2, photo: 'cp02', drawing: 'cp02' },
   CP03: { page: 2, photo: 'cp03', drawing: 'cp03' },
   CP04: { page: 2, photo: 'cp04', drawing: 'cp04' },
-  WCE01: { page: 3, photo: 'wce01', drawing: 'wce01', example: 'wce01' },
+  WCE01: { page: 3, photo: 'wce01', drawing: 'wce01', support: 'wce01', supportCaption: 'WCE01 installation' },
   WCE02: { page: 3, photo: 'wce02', drawing: 'wce02' },
   CLP01: { page: 4, photo: 'clp01', drawing: 'clp01' },
   CLP02: { page: 4, photo: 'clp02', drawing: 'clp02' },
@@ -102,10 +102,13 @@ function repairLegacyCeilingPanelProducts(categoryId, products) {
     const oldPhoto = product.photo
     const oldDrawing = product.drawing
     const oldExamples = product.examples ?? []
-    const examples = oldExamples.length ? oldExamples : (asset.example ? [{
-      image: ceilingAsset(asset.example, 'display'), caption: '', role: 'usage',
-      presentation: 'scene', associationEvidence: 'verified-source-layout', sourceOwnerName: product.name,
-    }] : oldExamples)
+    const sourceSupport = asset.support ? ceilingAsset(asset.support, 'display') : null
+    // v2 stored the printed installation scene as a product example. Move only
+    // that trusted source scene into the page-level support band; preserve any
+    // later manual display examples and keep the old array as recovery data.
+    const sourceExample = sourceSupport && oldExamples.find(example =>
+      String(example?.image ?? '').includes(`/ceiling-panel/${asset.support}-display.png`))
+    const examples = oldExamples.filter(example => example !== sourceExample)
     const next = {
       ...product,
       sourceProfile: 'ceiling-panel', sourcePage: asset.page, sourceLayout: 'ceiling-panel',
@@ -117,6 +120,8 @@ function repairLegacyCeilingPanelProducts(categoryId, products) {
       sourceDrawingBackup: product.sourceDrawingBackup ?? oldDrawing,
       drawingPreserved: true, sourcePreserved: true,
       photoTreatmentMode: 'trusted-source-crop', sourceCropRepairVersion: CEILING_PANEL_ASSET_VERSION,
+      supportStrip: product.supportStrip ?? sourceSupport,
+      supportCaption: product.supportCaption ?? asset.supportCaption ?? '',
       examples, examplesTrusted: product.examplesTrusted ?? Boolean(examples.length),
       sourceExamplesBackup: product.sourceExamplesBackup ?? oldExamples,
     }

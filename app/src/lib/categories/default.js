@@ -171,11 +171,12 @@ export function defaultCategoryFor(parent, chrome = null) {
           }
           continue
         }
-        // Ceiling Panel source sheets have a product photo, a technical/profile
-        // reference and (on selected products) an installation image. Splitting
-        // a page into two three-column cards made every visual unreadably narrow.
-        // Keep the source page and product order, but give each product one full
-        // row so all three visual roles have useful width without adding pages.
+        // Ceiling Panel source sheets contain two product columns. Keep the
+        // source relationship: product photo + complete technical reference
+        // stay together in each card, while CP01/WCE01 installation scenes are
+        // a single full-width support band below their source row. The old
+        // one-product rows plus three-column display layout made the photos,
+        // drawings and installation scene unreadably small.
         if (product.sourceLayout === 'ceiling-panel') {
           const sourcePage = product.sourcePage
           const sourceProducts = [product]
@@ -186,12 +187,18 @@ export function defaultCategoryFor(parent, chrome = null) {
             itemIndex++
           }
           flushPage()
-          const sourceRows = sourceProducts.map(sourceProduct => [sourceProduct])
-          const sourceGap = 4
+          const sourceRows = []
+          for (let i = 0; i < sourceProducts.length; i += 2) sourceRows.push(sourceProducts.slice(i, i + 2))
+          const support = sourceProducts.some(p => p.supportStrip)
+          if (support) { const band = []; band.supportFor = sourceProducts; sourceRows.push(band) }
+          const sourceGap = sourcePage === 3 ? 4 : 5
           const availableSource = PAGE_H - flowTop - BOTTOM_MARGIN - sourceGap * (sourceRows.length - 1)
-          const sourceRowH = Math.floor(availableSource / sourceRows.length)
-          pages.push({ index: pages.length + 1, rows: sourceRows, blocks: [], rowH: sourceRowH,
-            rowHeights: sourceRows.map(() => sourceRowH), rowGap: sourceGap, columns: 1, sourcePage })
+          const rowHeights = sourcePage === 2 ? [104, 104, 41]
+            : sourcePage === 3 ? (support ? [160, Math.max(70, availableSource - 164)] : [availableSource])
+            : sourcePage === 4 ? [Math.floor((availableSource - sourceGap) / 2), Math.ceil((availableSource - sourceGap) / 2)]
+            : sourceRows.map(() => Math.floor(availableSource / sourceRows.length))
+          pages.push({ index: pages.length + 1, rows: sourceRows, blocks: [], rowH: rowHeights[0],
+            rowHeights, rowGap: sourceGap, columns: 2, sourcePage })
           continue
         }
         // Carbon Crystal's edge-profile sheet is one source page with three

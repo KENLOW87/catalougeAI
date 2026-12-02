@@ -423,9 +423,15 @@ const ceilingPanelProduct = (page, names, photos, drawings, options = {}) => ({
     { key: 'name', type: 'text', required: true, absolute: true, valueByAnchor: names, box: { x: 0, y: 0, w: 1, h: 1 } },
     { key: 'subtitle', type: 'text', required: true, absolute: true,
       valueByAnchor: names.map(() => options.subtitle ?? 'Ceiling Panel'), box: { x: 0, y: 0, w: 1, h: 1 } },
-    { key: 'photo', type: 'photo', source: true, absolute: true, boxByAnchor: photos, eraseByAnchor: options.photoErasures },
+    { key: 'photo', type: 'photo', source: true, absolute: true, boxByAnchor: photos,
+      eraseByAnchor: options.photoErasures, trimByAnchor: options.photoTrimByAnchor },
     { key: 'drawing', type: 'lineart', source: true, absolute: true, boxByAnchor: drawings, eraseByAnchor: options.drawingErasures },
-  ], examplesByAnchor: (options.examples ?? names.map(() => [])).map(list => list.map(e => ({
+  ],
+  ...(options.supportStripByAnchor ? {
+    supportStripByAnchor: options.supportStripByAnchor,
+    supportCaptionByAnchor: options.supportCaptionByAnchor ?? names.map(() => ''),
+  } : {}),
+  examplesByAnchor: (options.examples ?? names.map(() => [])).map(list => list.map(e => ({
     ...e, role: e.role ?? 'usage', caption: e.caption ?? '',
   }))) }],
 })
@@ -456,10 +462,8 @@ const CEILING_PANEL_SPECS = [
     {
       anchors: [ceilingCard(7, 26), ceilingCard(107, 26), ceilingCard(7, 132), ceilingCard(107, 132)],
       subtitle: '300mm(W) x 3000mm(L)',
-      examples: [
-        [{ box: { x: 0, y: 256, w: 210, h: 41 }, caption: 'CP01 installation', role: 'usage' }],
-        [], [], [],
-      ],
+      supportStripByAnchor: [{ x: 0, y: 256, w: 210, h: 41 }, null, null, null],
+      supportCaptionByAnchor: ['CP01 installation', '', '', ''],
     }),
   ceilingPanelProduct(3,
     ['WCE01 Beige (Ceiling)', 'WCE02 Brown (Ceiling)'],
@@ -469,28 +473,23 @@ const CEILING_PANEL_SPECS = [
       anchors: [ceilingCard(16, 28, 85, 115), ceilingCard(106, 28, 88, 115)],
       subtitle: '90mm(W) x 50mm(T) x 3000mm(L)',
       drawingErasures: [[], [{ x: 147, y: 160, w: 53, h: 10 }]],
-      examples: [
-        [{ box: { x: 14, y: 188, w: 182, h: 91 }, caption: 'WCE01 installation', role: 'usage' }],
-        [],
-      ],
+      supportStripByAnchor: [{ x: 14, y: 188, w: 182, h: 91 }, null],
+      supportCaptionByAnchor: ['WCE01 installation', ''],
     }),
   ceilingPanelProduct(4,
     ['CLP01 White (Ceiling)', 'CLP02 Beige (Ceiling)', 'CLP03 Walnut (Ceiling)', 'CLP04 Brown (Ceiling)'],
     [
-      { x: 14, y: 62, w: 84, h: 36 }, { x: 108, y: 62, w: 88, h: 36 },
-      { x: 14, y: 168, w: 84, h: 36 }, { x: 108, y: 168, w: 88, h: 36 },
+      { x: 10, y: 59, w: 92, h: 51 }, { x: 104, y: 59, w: 96, h: 51 },
+      { x: 10, y: 165, w: 92, h: 51 }, { x: 104, y: 165, w: 96, h: 51 },
     ],
     [
-      { x: 8, y: 101, w: 92, h: 18 }, { x: 106, y: 101, w: 94, h: 18 },
-      { x: 8, y: 207, w: 92, h: 18 }, { x: 106, y: 207, w: 94, h: 18 },
+      { x: 7, y: 106, w: 95, h: 24 }, { x: 103, y: 106, w: 97, h: 24 },
+      { x: 7, y: 212, w: 95, h: 24 }, { x: 103, y: 212, w: 97, h: 24 },
     ],
     {
       anchors: [ceilingCard(8, 29), ceilingCard(106, 29), ceilingCard(8, 135), ceilingCard(106, 135)],
       subtitle: '255mm(W) x 3000mm(L)',
-      photoErasures: [
-      [{ x: 78, y: 70, w: 20, h: 10, mode: 'blend' }], [{ x: 172, y: 70, w: 22, h: 10, mode: 'blend' }],
-      [{ x: 78, y: 176, w: 20, h: 10, mode: 'blend' }], [{ x: 172, y: 176, w: 22, h: 10, mode: 'blend' }],
-      ],
+      photoTrimByAnchor: [true, true, true, true],
     }),
 ]
 
