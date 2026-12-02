@@ -318,7 +318,12 @@ img.photo-contrast-dark { background: #3b4149; border-radius: 1.2mm; }
 /* Ceiling products are rendered two across in a source-aware full row. Give
    the technical reference a little more room than the generic three-column
    balance while keeping product and display images aligned and contained. */
-.dp-item--ceiling-panel.dp-item--display-examples-with-drawing { grid-template-columns: minmax(0, 1.25fr) minmax(0, .95fr) minmax(0, 1fr); }
+.dp-item--ceiling-panel.dp-item--display-examples-with-drawing {
+  /* Ceiling drawings are wide section diagrams, not tall portraits. Give the
+     measurement column enough horizontal room to stay readable while keeping
+     the product and usage image beside it. */
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, .95fr);
+}
 .dp-item--ceiling-panel .dp-photo, .dp-item--ceiling-panel .dp-drawing-frame, .dp-item--ceiling-panel .dp-examples { min-width: 0; min-height: 0; }
 /* Reserve the same heading/caption space on both sides so photos line up,
    rather than centring the product against the display photo AND its caption. */
