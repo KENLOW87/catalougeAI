@@ -67,7 +67,20 @@ function repairLegacyCeilingPanelProducts(categoryId, products) {
   const candidates = products.filter(product => CEILING_PANEL_ASSETS[ceilingCode(product)])
   if (candidates.length < 2) return products
   let changed = false
-  const repaired = products.map(product => {
+  // Older Ceiling imports kept the complete supplier sheets for product pages
+  // as `isPage` plates, then also stored the extracted product cards.  The
+  // paginator correctly prints both, which is why the live catalogue shows a
+  // clean card grid followed by the same page again with captions/badges.
+  // Keep the cover and any explicitly manual full-image page, but remove only
+  // those historical source plates whose pages are now represented by the
+  // trusted local product records.
+  const cleaned = products.filter(product => {
+    const duplicateSourcePlate = product?.isPage && product?.readBy === 'page' &&
+      product?.categoryId === categoryId && [2, 3, 4].includes(Number(product?.sourcePage))
+    if (duplicateSourcePlate) changed = true
+    return !duplicateSourcePlate
+  })
+  const repaired = cleaned.map(product => {
     const code = ceilingCode(product)
     const asset = CEILING_PANEL_ASSETS[code]
     if (!asset || product.sourceCropRepairVersion === CEILING_PANEL_ASSET_VERSION) return product
