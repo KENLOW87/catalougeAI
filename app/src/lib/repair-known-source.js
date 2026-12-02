@@ -46,7 +46,7 @@ export function repairLegacyAccessoriesProducts(categoryId, products) {
 // the app so an already-imported catalogue is corrected on load as well as on a
 // future PDF upload. A previous product is backed up once; after this marker the
 // admin's later edits are left alone.
-const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v3'
+const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v4'
 const CEILING_PANEL_HEADER_VERSION = '2026-12-02-source-header-v1'
 const CEILING_PANEL_ASSETS = {
   CP01: { page: 2, photo: 'cp01', drawing: 'cp01', support: 'cp01', supportCaption: 'CP01 installation' },
@@ -106,8 +106,15 @@ function repairLegacyCeilingPanelProducts(categoryId, products) {
     // v2 stored the printed installation scene as a product example. Move only
     // that trusted source scene into the page-level support band; preserve any
     // later manual display examples and keep the old array as recovery data.
+    const supportCaption = String(asset.supportCaption ?? '').trim().toLowerCase()
     const sourceExamples = sourceSupport && asset.support
-      ? oldExamples.filter(example => example?.origin !== 'manual-display')
+      ? oldExamples.filter(example => {
+          const caption = String(example?.caption ?? example?.name ?? '').trim().toLowerCase()
+          const image = String(example?.image ?? '')
+          return example?.origin !== 'manual-display' ||
+            (supportCaption && caption === supportCaption) ||
+            image.includes(`/ceiling-panel/${asset.support}-display.png`)
+        })
       : []
     // Older imports did not mark the trusted installation image consistently.
     // For the two known source owners, any non-manual legacy example is the
