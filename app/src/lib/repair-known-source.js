@@ -106,9 +106,13 @@ function repairLegacyCeilingPanelProducts(categoryId, products) {
     // v2 stored the printed installation scene as a product example. Move only
     // that trusted source scene into the page-level support band; preserve any
     // later manual display examples and keep the old array as recovery data.
-    const sourceExample = sourceSupport && oldExamples.find(example =>
-      String(example?.image ?? '').includes(`/ceiling-panel/${asset.support}-display.png`))
-    const examples = oldExamples.filter(example => example !== sourceExample)
+    const sourceExamples = sourceSupport && asset.support
+      ? oldExamples.filter(example => example?.origin !== 'manual-display')
+      : []
+    // Older imports did not mark the trusted installation image consistently.
+    // For the two known source owners, any non-manual legacy example is the
+    // source installation strip. Keep explicit manual displays untouched.
+    const examples = oldExamples.filter(example => !sourceExamples.includes(example))
     const next = {
       ...product,
       sourceProfile: 'ceiling-panel', sourcePage: asset.page, sourceLayout: 'ceiling-panel',

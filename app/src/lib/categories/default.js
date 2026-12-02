@@ -177,12 +177,19 @@ export function defaultCategoryFor(parent, chrome = null) {
         // a single full-width support band below their source row. The old
         // one-product rows plus three-column display layout made the photos,
         // drawings and installation scene unreadably small.
-        if (product.sourceLayout === 'ceiling-panel') {
+        // Some already-saved Ceiling records predate sourceLayout being
+        // persisted. The category and trusted source page are still durable,
+        // so use them as the safe fallback; otherwise those records silently
+        // fall back to the generic one-product-per-row drawing layout.
+        if (product.sourceLayout === 'ceiling-panel' ||
+            (product.categoryId === 'ceiling-panel' && [2, 3, 4].includes(Number(product.sourcePage)))) {
           const sourcePage = product.sourcePage
           const sourceProducts = [product]
           while (itemIndex + 1 < items.length) {
             const next = items[itemIndex + 1]
-            if (!next || next.isPage || next.sourceLayout !== 'ceiling-panel' || next.sourcePage !== sourcePage) break
+            if (!next || next.isPage ||
+                !((next.sourceLayout === 'ceiling-panel' || next.categoryId === 'ceiling-panel') &&
+                  Number(next.sourcePage) === Number(sourcePage))) break
             sourceProducts.push({ ...next, slot: ++slot })
             itemIndex++
           }

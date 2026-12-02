@@ -63,7 +63,8 @@ function Cell({ p, editable, onEdit, onDelete, highlighted, supplementaryInBand 
   const carbonProfile = p.sourceLayout === 'carbon-edge-profile' && showDrawing && examples.length > 0
   const carbonProfileI = carbonProfile && /^i\s+profile$/i.test(p.name || '')
   const carbonProfileTwoPane = carbonProfile && !carbonProfileI
-  const ceilingPanel = p.sourceLayout === 'ceiling-panel'
+  const ceilingPanel = p.sourceLayout === 'ceiling-panel' ||
+    (p.categoryId === 'ceiling-panel' && [2, 3, 4].includes(Number(p.sourcePage)))
   const sourceRow = p.categoryId === 'pvc-foam-board' && p.sourcePage === 2
   const exampleColumns = Math.min(sideBySide ? 2 : 4, examples.length)
   const info = <>
