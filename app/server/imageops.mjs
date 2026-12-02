@@ -144,6 +144,26 @@ export function whiteToTransparent(img, cut = 247) {
   return out
 }
 
+/**
+ * Remove only empty transparent margins from an already-isolated image.
+ * This is deliberately alpha-based: a product may be white or very pale, so
+ * luminance must never decide whether its pixels belong to the product.
+ */
+export function trimTransparent(img, { alpha = 8, pad = 3 } = {}) {
+  const { width, height, data } = img
+  let x0 = width, y0 = height, x1 = -1, y1 = -1
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (data[(y * width + x) * 4 + 3] <= alpha) continue
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y)
+    x1 = Math.max(x1, x); y1 = Math.max(y1, y)
+  }
+  if (x1 < x0 || y1 < y0) return img
+  const left = Math.max(0, x0 - pad), top = Math.max(0, y0 - pad)
+  return crop(img, left, top,
+    Math.min(width, x1 + pad + 1) - left,
+    Math.min(height, y1 + pad + 1) - top)
+}
+
 const inkMask = (img, white) => {
   const { width, height, data } = img
   const m = new Uint8Array(width * height)

@@ -46,7 +46,7 @@ export function repairLegacyAccessoriesProducts(categoryId, products) {
 // the app so an already-imported catalogue is corrected on load as well as on a
 // future PDF upload. A previous product is backed up once; after this marker the
 // admin's later edits are left alone.
-const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v4'
+const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-silhouette-crops-v5'
 const CEILING_PANEL_HEADER_VERSION = '2026-12-02-source-header-v1'
 const CEILING_PANEL_ASSETS = {
   CP01: { page: 2, photo: 'cp01', drawing: 'cp01', support: 'cp01', supportCaption: 'CP01 installation' },

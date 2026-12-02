@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { readImage, toBuffer } from './imageops.mjs'
+import { readImage, toBuffer, trimTransparent } from './imageops.mjs'
 
 // pdfimages writes an embedded RGB object followed by its soft mask. The
 // rendered page also contains titles and badges, so keep the supplier's
@@ -24,7 +24,7 @@ const mergeMasked = async (imageName, maskName, outputName) => {
   for (let p = 0; p < out.data.length; p += 4) {
     out.data[p + 3] = mask.data[p]
   }
-  await writeFile(join(outputDir, outputName), toBuffer(out))
+  await writeFile(join(outputDir, outputName), toBuffer(trimTransparent(out, { pad: 3 })))
 }
 
 // Page 4 object order: CLP02, CLP01, CLP03, CLP04. The remaining objects are

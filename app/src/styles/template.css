@@ -325,6 +325,16 @@ img.photo-contrast-dark { background: #3b4149; border-radius: 1.2mm; }
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.1fr);
 }
 .dp-item--ceiling-panel .dp-photo, .dp-item--ceiling-panel .dp-drawing-frame, .dp-item--ceiling-panel .dp-examples { min-width: 0; min-height: 0; }
+/* Ceiling source photos are already isolated product silhouettes. Do not put
+   them back inside a visible square/rectangle frame: the product's own aspect
+   ratio and transparent margins are the visual boundary. */
+.dp-item--ceiling-panel .dp-photo,
+.dp-item--ceiling-panel .dp-drawing-frame {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
 /* Ceiling source cards are printed vertically: the product is the large upper
    visual and the complete profile/measurement reference sits below it. The
    generic paired rule put both into narrow side-by-side columns, which made

@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   readImage, toBuffer, toJpeg, crop, whitenBackground, keepInk, whiteToTransparent,
-  trimToContent, keepLargestBlob, snapBox, flattenDarkBackground,
+  trimToContent, trimTransparent, keepLargestBlob, snapBox, flattenDarkBackground,
 } from './imageops.mjs'
 import { readWithRules, ruleReadIsUsable, describeReport } from './readers/index.mjs'
 import { findAnchors } from './readers/spec.mjs'
@@ -481,12 +481,18 @@ export function cutSourceAsset(page, box) {
  * Preserve source pixels for recovery; the shared final photo stage handles
  * background removal after all PDF readers finish.
  */
-function cutSourcePhotoAsset(page, box, { exact = false } = {}) {
+function cutSourcePhotoAsset(page, box, { exact = false, productOnly = false } = {}) {
   const snapped = exact
     ? { x: Math.round(box.x * page.width), y: Math.round(box.y * page.height),
         w: Math.round(box.w * page.width), h: Math.round(box.h * page.height) }
     : snapBox(page, box)
-  const img = crop(page, snapped.x, snapped.y, snapped.w, snapped.h)
+  let img = crop(page, snapped.x, snapped.y, snapped.w, snapped.h)
+  if (productOnly) {
+    // Known Ceiling source photo boxes contain a product on white supplier
+    // paper. Remove that paper and trim to the actual alpha silhouette; this
+    // must never become a square canvas or include the surrounding text.
+    img = trimTransparent(whiteToTransparent(img, 247), { pad: 3 })
+  }
   return `data:image/png;base64,${toBuffer(img).toString('base64')}`
 }
 
@@ -497,7 +503,7 @@ function cutSourcePhotoAsset(page, box, { exact = false } = {}) {
  * the conversion and rejects ambiguous/background objects. If anything is
  * uncertain, the existing source crop stays untouched.
  */
-function nativePhoto(nativePage, assetPage, box) {
+function nativePhoto(nativePage, assetPage, box, { productOnly = false } = {}) {
   const image = matchNativePdfImage(nativePage, box, assetPage)
   if (!image?.data) return null
   // Embedded PNG/JPEG photos can bypass the rendered-page crop, so apply the
@@ -508,7 +514,9 @@ function nativePhoto(nativePage, assetPage, box) {
   try {
     const source = readImage(Buffer.from(match[2], 'base64'))
     if(!matchesRenderedPhoto(source,crop(assetPage,box.x,box.y,box.w,box.h)))return null
-    const cleaned = flattenDarkBackground(source)
+    const cleaned = productOnly
+      ? trimTransparent(whiteToTransparent(source, 247), { pad: 3 })
+      : flattenDarkBackground(source)
     return cleaned === source
       ? image.data
       : `data:image/png;base64,${toBuffer(cleaned).toString('base64')}`
@@ -521,6 +529,9 @@ function preferNativePhotos(product, nativePage, assetPage, preserveRendered = f
   if (!product?.__sourceBoxes || !assetPage) return product
   const out = { ...product }
   const boxes = product.__sourceBoxes
+  const productOnly = product._spec?.startsWith('ceiling-panel-') ||
+    product.sourceProfile === 'ceiling-panel' || product.sourceLayout === 'ceiling-panel' ||
+    product.category === 'ceiling-panel'
   const normalized=b=>b?{x:b.x/assetPage.width,y:b.y/assetPage.height,w:b.w/assetPage.width,h:b.h/assetPage.height}:null
   out.sourceBox=normalized(boxes.photo)
   out.sourceDrawingBox=normalized(boxes.drawing)
@@ -537,7 +548,7 @@ function preferNativePhotos(product, nativePage, assetPage, preserveRendered = f
           y: box.y / assetPage.height,
           w: box.w / assetPage.width,
           h: box.h / assetPage.height,
-        }, { exact: exactRendered })
+        }, { exact: exactRendered, productOnly })
       : null
     if (boxes.photo) {
       const image = rendered(boxes.photo)
@@ -562,7 +573,7 @@ function preferNativePhotos(product, nativePage, assetPage, preserveRendered = f
     return out
   }
   if (!nativePage) {delete out.__sourceBoxes;return out}
-  const direct = nativePhoto(nativePage, assetPage, boxes.photo)
+  const direct = nativePhoto(nativePage, assetPage, boxes.photo, { productOnly })
   if (direct) {
     out.photo = direct
     out.sourcePreserved = true

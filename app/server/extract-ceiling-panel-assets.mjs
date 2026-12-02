@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { crop, keepLargestBlob, readImage, toBuffer } from './imageops.mjs'
+import { crop, keepLargestBlob, readImage, toBuffer, trimTransparent, whiteToTransparent } from './imageops.mjs'
 
 const [page2Path, page3Path, page4Path] = process.argv.slice(2)
 if (!page2Path || !page3Path || !page4Path) {
@@ -56,22 +56,30 @@ const cut = (page, box, erasers = []) => {
   return toBuffer(image)
 }
 
+// These source boxes contain only the photographed item, not a usage scene or
+// a technical reference. Turn the supplier's white paper into transparency and
+// trim to the actual product silhouette; never force the result into a square.
+const productCut = (page, box) => {
+  const image = readImage(cut(page, box))
+  return toBuffer(trimTransparent(whiteToTransparent(image, 247), { pad: 3 }))
+}
+
 const assets = {
   // The page chrome must stop before the first CP product badge.  Taking a
   // previously saved/derived chrome band allowed the next source row (WCE01 /
   // WCE02) to leak into page 2 above the CP cards.
   'header.png': [2, { x: 0, y: 0, w: 210, h: 28 }],
-  'cp01-photo.png': [2, { x: 7, y: 52, w: 91, h: 25 }],
+  'cp01-photo.png': [2, { x: 7, y: 52, w: 91, h: 25 }, [], { product: true }],
   'cp01-drawing.png': [2, { x: 3, y: 78, w: 99, h: 17 }],
-  'cp02-photo.png': [2, { x: 107, y: 52, w: 91, h: 25 }],
+  'cp02-photo.png': [2, { x: 107, y: 52, w: 91, h: 25 }, [], { product: true }],
   'cp02-drawing.png': [2, { x: 103, y: 78, w: 99, h: 17 }],
-  'cp03-photo.png': [2, { x: 7, y: 151, w: 91, h: 29 }],
+  'cp03-photo.png': [2, { x: 7, y: 151, w: 91, h: 29 }, [], { product: true }],
   'cp03-drawing.png': [2, { x: 3, y: 180, w: 99, h: 16 }],
-  'cp04-photo.png': [2, { x: 107, y: 151, w: 91, h: 29 }],
+  'cp04-photo.png': [2, { x: 107, y: 151, w: 91, h: 29 }, [], { product: true }],
   'cp04-drawing.png': [2, { x: 103, y: 180, w: 99, h: 16 }],
-  'wce01-photo.png': [3, { x: 23, y: 61, w: 77, h: 45 }],
+  'wce01-photo.png': [3, { x: 23, y: 61, w: 77, h: 45 }, [], { product: true }],
   'wce01-drawing.png': [3, { x: 12, y: 128, w: 80, h: 49 }],
-  'wce02-photo.png': [3, { x: 113, y: 61, w: 77, h: 45 }],
+  'wce02-photo.png': [3, { x: 113, y: 61, w: 77, h: 45 }, [], { product: true }],
   'wce02-drawing.png': [3, { x: 106, y: 161, w: 93, h: 19 }, [{ x: 147, y: 160, w: 53, h: 10 }]],
   // The old CLP rectangles started inside the angled board and ended before
   // its far edge.  They also blended the printed New badge into the product,
@@ -90,7 +98,7 @@ const assets = {
 }
 
 for (const [name, [pageNo, box, erasers = [], options = {}]] of Object.entries(assets)) {
-  let image = readImage(cut(pages[pageNo], box, erasers))
+  let image = options.product ? readImage(productCut(pages[pageNo], box)) : readImage(cut(pages[pageNo], box, erasers))
   if (options.keepLargest) image = keepLargestBlob(image, { white: 244, closeRadius: 5 })
   await writeFile(join(outputDir, name), toBuffer(image))
 }
