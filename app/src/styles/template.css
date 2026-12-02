@@ -325,6 +325,25 @@ img.photo-contrast-dark { background: #3b4149; border-radius: 1.2mm; }
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.1fr);
 }
 .dp-item--ceiling-panel .dp-photo, .dp-item--ceiling-panel .dp-drawing-frame, .dp-item--ceiling-panel .dp-examples { min-width: 0; min-height: 0; }
+/* Ceiling source cards are printed vertically: the product is the large upper
+   visual and the complete profile/measurement reference sits below it. The
+   generic paired rule put both into narrow side-by-side columns, which made
+   the product and its drawing look like tiny thumbnails inside a tall frame.
+   Keep contain so neither source image is cropped or stretched. */
+.dp-item--ceiling-panel:not(.dp-item--display-examples-with-drawing) .dp-visuals--paired {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 25mm;
+  gap: 2mm;
+}
+.dp-item--ceiling-panel:not(.dp-item--display-examples-with-drawing) .dp-photo {
+  grid-column: 1;
+  grid-row: 1;
+}
+.dp-item--ceiling-panel:not(.dp-item--display-examples-with-drawing) .dp-drawing-frame {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+}
 /* Reserve the same heading/caption space on both sides so photos line up,
    rather than centring the product against the display photo AND its caption. */
 .dp-item--display-examples > .dp-visuals { grid-column: 1; grid-row: 1; padding-block: 4mm 8.1mm; }
