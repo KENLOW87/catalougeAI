@@ -75,8 +75,8 @@ function repairLegacyCeilingPanelProducts(categoryId, products) {
   // those historical source plates whose pages are now represented by the
   // trusted local product records.
   const cleaned = products.filter(product => {
-    const duplicateSourcePlate = product?.isPage && product?.readBy === 'page' &&
-      product?.categoryId === categoryId && [2, 3, 4].includes(Number(product?.sourcePage))
+    const duplicateSourcePlate = product?.isPage && product?.origin !== 'manual-image-page' &&
+      [2, 3, 4].includes(Number(product?.sourcePage))
     if (duplicateSourcePlate) changed = true
     return !duplicateSourcePlate
   })
