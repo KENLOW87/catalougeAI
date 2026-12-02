@@ -59,8 +59,12 @@ const cut = (page, box, erasers = []) => {
 // These source boxes contain only the photographed item, not a usage scene or
 // a technical reference. Turn the supplier's white paper into transparency and
 // trim to the actual product silhouette; never force the result into a square.
-const productCut = (page, box) => {
-  const image = readImage(cut(page, box))
+const productCut = (page, box, { keepLargest = false } = {}) => {
+  let image = readImage(cut(page, box))
+  // CLP source rectangles include the supplier's small "New" badge. Isolate
+  // the actual board before making the white paper transparent so that the
+  // badge cannot survive as a detached fragment in the product asset.
+  if (keepLargest) image = keepLargestBlob(image, { white: 244, closeRadius: 5 })
   return toBuffer(trimTransparent(whiteToTransparent(image, 247), { pad: 3 }))
 }
 
@@ -85,21 +89,22 @@ const assets = {
   // its far edge.  They also blended the printed New badge into the product,
   // leaving a visible smear.  These boxes cover the complete board only;
   // the lower H/End profile references remain in the drawing crop.
-  'clp01-photo.png': [4, { x: 10, y: 59, w: 92, h: 51 }, [], { keepLargest: true }],
+  'clp01-photo.png': [4, { x: 10, y: 59, w: 92, h: 51 }, [], { product: true, keepLargest: true }],
   'clp01-drawing.png': [4, { x: 7, y: 106, w: 95, h: 24 }],
-  'clp02-photo.png': [4, { x: 104, y: 59, w: 96, h: 51 }, [], { keepLargest: true }],
+  'clp02-photo.png': [4, { x: 104, y: 59, w: 96, h: 51 }, [], { product: true, keepLargest: true }],
   'clp02-drawing.png': [4, { x: 103, y: 106, w: 97, h: 24 }],
-  'clp03-photo.png': [4, { x: 10, y: 165, w: 92, h: 51 }, [], { keepLargest: true }],
+  'clp03-photo.png': [4, { x: 10, y: 165, w: 92, h: 51 }, [], { product: true, keepLargest: true }],
   'clp03-drawing.png': [4, { x: 7, y: 212, w: 95, h: 24 }],
-  'clp04-photo.png': [4, { x: 104, y: 165, w: 96, h: 51 }, [], { keepLargest: true }],
+  'clp04-photo.png': [4, { x: 104, y: 165, w: 96, h: 51 }, [], { product: true, keepLargest: true }],
   'clp04-drawing.png': [4, { x: 103, y: 212, w: 97, h: 24 }],
   'cp01-display.png': [2, { x: 0, y: 256, w: 210, h: 41 }],
   'wce01-display.png': [3, { x: 14, y: 188, w: 182, h: 91 }],
 }
 
 for (const [name, [pageNo, box, erasers = [], options = {}]] of Object.entries(assets)) {
-  let image = options.product ? readImage(productCut(pages[pageNo], box)) : readImage(cut(pages[pageNo], box, erasers))
-  if (options.keepLargest) image = keepLargestBlob(image, { white: 244, closeRadius: 5 })
+  let image = options.product
+    ? readImage(productCut(pages[pageNo], box, { keepLargest: options.keepLargest }))
+    : readImage(cut(pages[pageNo], box, erasers))
   await writeFile(join(outputDir, name), toBuffer(image))
 }
 console.log(`Wrote ${Object.keys(assets).length} Ceiling Panel source assets to ${outputDir}`)
