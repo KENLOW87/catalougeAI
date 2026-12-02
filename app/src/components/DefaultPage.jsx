@@ -63,6 +63,7 @@ function Cell({ p, editable, onEdit, onDelete, highlighted, supplementaryInBand 
   const carbonProfile = p.sourceLayout === 'carbon-edge-profile' && showDrawing && examples.length > 0
   const carbonProfileI = carbonProfile && /^i\s+profile$/i.test(p.name || '')
   const carbonProfileTwoPane = carbonProfile && !carbonProfileI
+  const ceilingPanel = p.sourceLayout === 'ceiling-panel'
   const sourceRow = p.categoryId === 'pvc-foam-board' && p.sourcePage === 2
   const exampleColumns = Math.min(sideBySide ? 2 : 4, examples.length)
   const info = <>
@@ -72,7 +73,7 @@ function Cell({ p, editable, onEdit, onDelete, highlighted, supplementaryInBand 
     )}
   </>
   return (
-    <div className={`dp-item ${examples.length ? 'dp-item--examples' : ''} ${sideBySide ? 'dp-item--display-examples' : ''} ${displayWithDrawing ? 'dp-item--display-examples-with-drawing' : ''} ${technicalPair ? 'dp-item--technical-pair' : ''} ${sourcePair ? 'dp-item--source-pair' : ''} ${sourceTriple ? 'dp-item--source-triple' : ''} ${sourceExamplePair ? 'dp-item--source-example-pair' : ''} ${sourceStackedDisplay ? 'dp-item--source-stacked-display' : ''} ${carbonProfile ? 'dp-item--carbon-profile-edge' : ''} ${carbonProfileI ? 'dp-item--carbon-profile-i' : ''} ${carbonProfileTwoPane ? 'dp-item--carbon-profile-two-pane' : ''} ${sourceRow ? 'dp-item--source-row' : ''} ${editable && highlighted ? 'cell--highlighted' : ''}`} id={editable ? `product-${p.id}` : undefined} data-source-page={p.sourcePage ?? undefined}
+    <div className={`dp-item ${examples.length ? 'dp-item--examples' : ''} ${sideBySide ? 'dp-item--display-examples' : ''} ${displayWithDrawing ? 'dp-item--display-examples-with-drawing' : ''} ${technicalPair ? 'dp-item--technical-pair' : ''} ${sourcePair ? 'dp-item--source-pair' : ''} ${sourceTriple ? 'dp-item--source-triple' : ''} ${sourceExamplePair ? 'dp-item--source-example-pair' : ''} ${sourceStackedDisplay ? 'dp-item--source-stacked-display' : ''} ${carbonProfile ? 'dp-item--carbon-profile-edge' : ''} ${carbonProfileI ? 'dp-item--carbon-profile-i' : ''} ${carbonProfileTwoPane ? 'dp-item--carbon-profile-two-pane' : ''} ${sourceRow ? 'dp-item--source-row' : ''} ${ceilingPanel ? 'dp-item--ceiling-panel' : ''} ${editable && highlighted ? 'cell--highlighted' : ''}`} id={editable ? `product-${p.id}` : undefined} data-source-page={p.sourcePage ?? undefined}
          data-examples-pending={!checked && candidates.length ? 'true' : undefined}
          style={examples.length ? { '--example-image-size': examples.length > 4 ? '22mm' : '32mm' } : undefined}>
       <Badge n={p.slot} variant="default" />

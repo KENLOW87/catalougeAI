@@ -7,6 +7,7 @@ import { PVC_SEED } from './categories/pvc.js'
 export function repairLegacyAccessoriesProducts(categoryId, products) {
   if (!Array.isArray(products)) return products
   products = repairLegacyLightStoneProducts(categoryId, products)
+  products = repairLegacyCeilingPanelProducts(categoryId, products)
   if (categoryId === 'carbon-crystal-wall') return repairCarbonCrystalProfileRows(products)
   if (categoryId === 'pvc-marble-sheet-3d') return repairPvc3dCombinedProducts(products)
   if (categoryId !== 'accessories') return products
@@ -38,6 +39,63 @@ export function repairLegacyAccessoriesProducts(categoryId, products) {
     sourcePreserved: true,
   }
   return [...products.slice(0, before), restored, ...products.slice(before)]
+}
+
+// Ceiling Panel source rectangles used to begin inside the printed title and
+// include captions/measurements in the main photo. Keep the repaired assets in
+// the app so an already-imported catalogue is corrected on load as well as on a
+// future PDF upload. A previous product is backed up once; after this marker the
+// admin's later edits are left alone.
+const CEILING_PANEL_ASSET_VERSION = '2026-12-02-product-only-crops-v2'
+const CEILING_PANEL_ASSETS = {
+  CP01: { page: 2, photo: 'cp01', drawing: 'cp01', example: 'cp01' },
+  CP02: { page: 2, photo: 'cp02', drawing: 'cp02' },
+  CP03: { page: 2, photo: 'cp03', drawing: 'cp03' },
+  CP04: { page: 2, photo: 'cp04', drawing: 'cp04' },
+  WCE01: { page: 3, photo: 'wce01', drawing: 'wce01', example: 'wce01' },
+  WCE02: { page: 3, photo: 'wce02', drawing: 'wce02' },
+  CLP01: { page: 4, photo: 'clp01', drawing: 'clp01' },
+  CLP02: { page: 4, photo: 'clp02', drawing: 'clp02' },
+  CLP03: { page: 4, photo: 'clp03', drawing: 'clp03' },
+  CLP04: { page: 4, photo: 'clp04', drawing: 'clp04' },
+}
+const ceilingAsset = (key, role) => `/assets/source/ceiling-panel/${key}-${role}.png?v=${CEILING_PANEL_ASSET_VERSION}`
+const ceilingCode = product => String(product?.code ?? product?.name ?? '').match(/\b(CP\d{2}|WCE\d{2}|CLP\d{2})\b/i)?.[1]?.toUpperCase() ?? null
+
+function repairLegacyCeilingPanelProducts(categoryId, products) {
+  if (categoryId !== 'ceiling-panel') return products
+  const candidates = products.filter(product => CEILING_PANEL_ASSETS[ceilingCode(product)])
+  if (candidates.length < 2) return products
+  let changed = false
+  const repaired = products.map(product => {
+    const code = ceilingCode(product)
+    const asset = CEILING_PANEL_ASSETS[code]
+    if (!asset || product.sourceCropRepairVersion === CEILING_PANEL_ASSET_VERSION) return product
+    const oldPhoto = product.photo
+    const oldDrawing = product.drawing
+    const oldExamples = product.examples ?? []
+    const examples = oldExamples.length ? oldExamples : (asset.example ? [{
+      image: ceilingAsset(asset.example, 'display'), caption: '', role: 'usage',
+      presentation: 'scene', associationEvidence: 'verified-source-layout', sourceOwnerName: product.name,
+    }] : oldExamples)
+    const next = {
+      ...product,
+      sourceProfile: 'ceiling-panel', sourcePage: asset.page, sourceLayout: 'ceiling-panel',
+      photo: ceilingAsset(asset.photo, 'photo'),
+      photoOriginal: product.photoOriginal ?? oldPhoto,
+      sourcePhotoBackup: product.sourcePhotoBackup ?? oldPhoto,
+      drawing: ceilingAsset(asset.drawing, 'drawing'),
+      drawingOriginal: product.drawingOriginal ?? oldDrawing,
+      sourceDrawingBackup: product.sourceDrawingBackup ?? oldDrawing,
+      drawingPreserved: true, sourcePreserved: true,
+      photoTreatmentMode: 'trusted-source-crop', sourceCropRepairVersion: CEILING_PANEL_ASSET_VERSION,
+      examples, examplesTrusted: product.examplesTrusted ?? Boolean(examples.length),
+      sourceExamplesBackup: product.sourceExamplesBackup ?? oldExamples,
+    }
+    if (JSON.stringify(next) !== JSON.stringify(product)) changed = true
+    return next
+  })
+  return changed ? repaired : products
 }
 
 // Light Stone was occasionally uploaded into the PU Stone destination before

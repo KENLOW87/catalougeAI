@@ -48,7 +48,7 @@ const execFileAsync = promisify(execFile)
 // Bump whenever the stored shape of a known-source result changes. The 3D
 // reader now preserves each composed A/B/C source photo instead of reusing
 // the old split-panel extraction.
-const INGEST_CACHE_VERSION = 'local-read-v19-light-stone-product-crops'
+const INGEST_CACHE_VERSION = 'local-read-v20-ceiling-panel-crops-layout'
 const INGEST_CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../.cache/ingest')
 
 // The PDF bytes are the identity of an import.  The supplier often uploads the
@@ -1098,7 +1098,8 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
           const trustedSpec = raw._spec?.startsWith('wainscoting-') ||
             raw._spec?.startsWith('accessories-march-') ||
             raw._spec?.startsWith('carbon-crystal-') ||
-            raw._spec?.startsWith('pvc-marble-sheet-3d-')
+            raw._spec?.startsWith('pvc-marble-sheet-3d-') ||
+            raw._spec?.startsWith('ceiling-panel-')
           const p = preferNativePhotos(raw, nativePage, assetPage,
             localOnlyKnownCatalogue || trustedSpec,
             raw._spec?.startsWith('carbon-crystal-'))
@@ -1204,7 +1205,8 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
           const trustedSpec = raw._spec?.startsWith('wainscoting-') ||
             raw._spec?.startsWith('accessories-march-') ||
             raw._spec?.startsWith('carbon-crystal-') ||
-            raw._spec?.startsWith('pvc-marble-sheet-3d-')
+            raw._spec?.startsWith('pvc-marble-sheet-3d-') ||
+            raw._spec?.startsWith('ceiling-panel-')
           const p = preferNativePhotos(raw, nativePage, assetPage,
             localOnlyKnownCatalogue || trustedSpec,
             raw._spec?.startsWith('carbon-crystal-'))

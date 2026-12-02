@@ -171,6 +171,29 @@ export function defaultCategoryFor(parent, chrome = null) {
           }
           continue
         }
+        // Ceiling Panel source sheets have a product photo, a technical/profile
+        // reference and (on selected products) an installation image. Four
+        // narrow cards made all three roles unreadable, so keep source order but
+        // place two products per row with a generous fitted band.
+        if (product.sourceLayout === 'ceiling-panel') {
+          const sourcePage = product.sourcePage
+          const sourceProducts = [product]
+          while (itemIndex + 1 < items.length) {
+            const next = items[itemIndex + 1]
+            if (!next || next.isPage || next.sourceLayout !== 'ceiling-panel' || next.sourcePage !== sourcePage) break
+            sourceProducts.push({ ...next, slot: ++slot })
+            itemIndex++
+          }
+          flushPage()
+          const sourceRows = []
+          for (let i = 0; i < sourceProducts.length; i += 2) sourceRows.push(sourceProducts.slice(i, i + 2))
+          const sourceGap = 4
+          const availableSource = PAGE_H - flowTop - BOTTOM_MARGIN - sourceGap * (sourceRows.length - 1)
+          const sourceRowH = Math.floor(availableSource / sourceRows.length)
+          pages.push({ index: pages.length + 1, rows: sourceRows, blocks: [], rowH: sourceRowH,
+            rowHeights: sourceRows.map(() => sourceRowH), rowGap: sourceGap, columns: 2, sourcePage })
+          continue
+        }
         // Carbon Crystal's edge-profile sheet is one source page with three
         // stacked products. Keep I/END/CORNER together; treating them as
         // ordinary cards lets I Profile spill onto the preceding finish grid.

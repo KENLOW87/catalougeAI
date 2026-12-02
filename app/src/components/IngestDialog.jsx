@@ -115,7 +115,7 @@ export default function IngestDialog({ existingByCategory, intoCategory, catalog
       // return one technical-variant record with two finishes. If we repair
       // only on load, re-import review still shows the stale merged draft as a
       // position-matched conflict.
-      const repaired = ['accessories', 'carbon-crystal-wall'].includes(cat)
+      const repaired = ['accessories', 'carbon-crystal-wall', 'ceiling-panel'].includes(cat)
         ? repairLegacyAccessoriesProducts(cat, list)
         : list
       plans[cat] = reconcile(existingByCategory?.[cat] ?? [], repaired)

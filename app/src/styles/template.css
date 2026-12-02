@@ -315,6 +315,11 @@ img.photo-contrast-dark { background: #3b4149; border-radius: 1.2mm; }
 .dp-item--display-examples-with-drawing .dp-examples { grid-column: 3; grid-row: 1; min-width: 0; min-height: 0; }
 .dp-item--display-examples-with-drawing > .dp-name { grid-column: 1 / -1; grid-row: 2; }
 .dp-item--display-examples-with-drawing > .dp-sub { grid-column: 1 / -1; grid-row: 3; }
+/* Ceiling products are rendered two across in a source-aware full row. Give
+   the technical reference a little more room than the generic three-column
+   balance while keeping product and display images aligned and contained. */
+.dp-item--ceiling-panel.dp-item--display-examples-with-drawing { grid-template-columns: minmax(0, 1.25fr) minmax(0, .95fr) minmax(0, 1fr); }
+.dp-item--ceiling-panel .dp-photo, .dp-item--ceiling-panel .dp-drawing-frame, .dp-item--ceiling-panel .dp-examples { min-width: 0; min-height: 0; }
 /* Reserve the same heading/caption space on both sides so photos line up,
    rather than centring the product against the display photo AND its caption. */
 .dp-item--display-examples > .dp-visuals { grid-column: 1; grid-row: 1; padding-block: 4mm 8.1mm; }

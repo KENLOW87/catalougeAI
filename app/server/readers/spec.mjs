@@ -10,11 +10,67 @@
 // DPI render.
 
 import { crop, toBuffer, inkFromBright } from '../imageops.mjs'
+import { PNG } from 'pngjs'
 import { splitStrip } from '../split-strip.mjs'
 import { ocr, ocrLabel } from '../ocr.mjs'
 import { snapTo, repairSize, repairLength, repairLengthParen, repairFirstMm, repairCode, snapCode, trimBleed, FINISHES } from './vocab.mjs'
 
 const dataUrl = img => `data:image/png;base64,${toBuffer(img).toString('base64')}`
+
+// Some supplier pages print a measurement sketch beside a profile photograph or
+// a descriptive caption. Source specs can provide measured parts and we place
+// those parts into one clean horizontal drawing asset.
+const joinImages = (images, gap = 0) => {
+  const width = images.reduce((total, image) => total + image.width, 0) + gap * Math.max(0, images.length - 1)
+  const height = Math.max(1, ...images.map(image => image.height))
+  const out = new PNG({ width: Math.max(1, width), height })
+  out.data.fill(255)
+  let x = 0
+  for (const image of images) {
+    for (let y = 0; y < image.height; y++) {
+      const src = y * image.width * 4
+      Buffer.from(image.data.buffer ?? image.data).copy(out.data, (y * out.width + x) * 4, src, src + image.width * 4)
+    }
+    x += image.width + gap
+  }
+  return { width: out.width, height: out.height, data: out.data }
+}
+
+const whiteOut = (image, box) => {
+  const out = { width: image.width, height: image.height, data: Buffer.from(image.data) }
+  const x0 = Math.max(0, Math.round(box.x)), y0 = Math.max(0, Math.round(box.y))
+  const x1 = Math.min(out.width, Math.round(box.x + box.w)), y1 = Math.min(out.height, Math.round(box.y + box.h))
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * out.width + x) * 4
+    out.data[i] = out.data[i + 1] = out.data[i + 2] = 255
+    out.data[i + 3] = 255
+  }
+  return out
+}
+
+// Remove a printed overlay without leaving a flat white rectangle across a
+// coloured product.  Ceiling-panel "New" badges sit on the product itself,
+// so interpolate the pixels at each side of the small overlay instead of
+// painting the whole area white.  This remains a local source-crop repair.
+const blendOut = (image, box) => {
+  const out = { width: image.width, height: image.height, data: Buffer.from(image.data) }
+  const x0 = Math.max(0, Math.round(box.x)), y0 = Math.max(0, Math.round(box.y))
+  const x1 = Math.min(out.width, Math.round(box.x + box.w)), y1 = Math.min(out.height, Math.round(box.y + box.h))
+  const left = Math.max(0, x0 - 2), right = Math.min(out.width - 1, x1 + 1)
+  for (let y = y0; y < y1; y++) {
+    const li = (y * out.width + left) * 4
+    const ri = (y * out.width + right) * 4
+    for (let x = x0; x < x1; x++) {
+      const t = x1 === x0 ? 0 : (x - x0) / Math.max(1, x1 - x0 - 1)
+      const i = (y * out.width + x) * 4
+      out.data[i] = Math.round(out.data[li] * (1 - t) + out.data[ri] * t)
+      out.data[i + 1] = Math.round(out.data[li + 1] * (1 - t) + out.data[ri + 1] * t)
+      out.data[i + 2] = Math.round(out.data[li + 2] * (1 - t) + out.data[ri + 2] * t)
+      out.data[i + 3] = 255
+    }
+  }
+  return out
+}
 
 /**
  * @typedef {Object} LayoutSpec
@@ -782,18 +838,51 @@ export async function readWithSpec(page, spec) {
             ? product.__bounds[f.bottomField][0] - px(f.bottomMarginMm ?? 2) : b.y + b.h
           const photoBox = { x: b.x, y: top, w: b.w, h: Math.max(1, bottom - top) }
           rememberSourceBox(product, f.key, photoBox)
-          const dyn = crop(page, photoBox.x, photoBox.y, photoBox.w, photoBox.h)
+          let dyn = crop(page, photoBox.x, photoBox.y, photoBox.w, photoBox.h)
+          const erasers = Array.isArray(f.eraseByAnchor) ? (f.eraseByAnchor[anchorIndex] ?? []) : []
+          for (const erase of erasers) {
+            const localBox = { x: px(erase.x) - photoBox.x, y: px(erase.y) - photoBox.y, w: px(erase.w), h: px(erase.h) }
+            dyn = erase.mode === 'blend' ? blendOut(dyn, localBox) : whiteOut(dyn, localBox)
+          }
           product[f.key] = f.source ? dataUrl(dyn) : dataUrl(cleanPhoto(dyn))
         } else {
           rememberSourceBox(product, f.key, b)
-          product[f.key] = f.source ? dataUrl(region) : dataUrl(cleanPhoto(region))
+          let image = region
+          const erasers = Array.isArray(f.eraseByAnchor) ? (f.eraseByAnchor[anchorIndex] ?? []) : []
+          for (const erase of erasers) {
+            const localBox = { x: px(erase.x) - b.x, y: px(erase.y) - b.y, w: px(erase.w), h: px(erase.h) }
+            image = erase.mode === 'blend' ? blendOut(image, localBox) : whiteOut(image, localBox)
+          }
+          product[f.key] = f.source ? dataUrl(image) : dataUrl(cleanPhoto(image))
         }
       } else if (f.type === 'lineart') {
         if(f.key==='drawing')product.drawingPreserved=true
         // Preserve every original dimension crop, including pale photographic
         // references. Ink thresholding erases white relief and faint measurements.
-        product[f.key] = dataUrl(region)
-        rememberSourceBox(product, f.key, b)
+        const parts = Array.isArray(f.partsByAnchor) ? (f.partsByAnchor[anchorIndex] ?? []) : []
+        if (parts.length) {
+          const images = parts.map(part => {
+            const pb = boxAt(a, part, { absolute: true })
+            return crop(page, pb.x, pb.y, pb.w, pb.h)
+          })
+          product[f.key] = dataUrl(joinImages(images, px(f.partGapMm ?? 4)))
+          rememberSourceBox(product, f.key, parts.reduce((box, part) => {
+            const pb = boxAt(a, part, { absolute: true })
+            if (!box) return { x: pb.x, y: pb.y, w: pb.w, h: pb.h }
+            const x1 = Math.min(box.x, pb.x), y1 = Math.min(box.y, pb.y)
+            const x2 = Math.max(box.x + box.w, pb.x + pb.w), y2 = Math.max(box.y + box.h, pb.y + pb.h)
+            return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }
+          }, null))
+        } else {
+          let image = region
+          const erasers = Array.isArray(f.eraseByAnchor) ? (f.eraseByAnchor[anchorIndex] ?? []) : []
+          for (const erase of erasers) {
+            const localBox = { x: px(erase.x) - b.x, y: px(erase.y) - b.y, w: px(erase.w), h: px(erase.h) }
+            image = erase.mode === 'blend' ? blendOut(image, localBox) : whiteOut(image, localBox)
+          }
+          product[f.key] = dataUrl(image)
+          rememberSourceBox(product, f.key, b)
+        }
       } else if (f.type === 'finishes') {
         const parts = splitStrip(region, { minAreaFrac: 0.012 })
         product.__sourceBoxes ??= {}

@@ -419,12 +419,12 @@ const ceilingPanelProduct = (page, names, photos, drawings, options = {}) => ({
   sourcePriority: 30,
   expectedAnchorCount: names.length,
   anchor: { type: 'fixed', pages: [page], boxes: options.anchors },
-  kinds: [{ id: `ceiling-panel-cards-${page}`, fields: [
+  kinds: [{ id: `ceiling-panel-cards-${page}`, sourceLayout: 'ceiling-panel', fields: [
     { key: 'name', type: 'text', required: true, absolute: true, valueByAnchor: names, box: { x: 0, y: 0, w: 1, h: 1 } },
     { key: 'subtitle', type: 'text', required: true, absolute: true,
       valueByAnchor: names.map(() => options.subtitle ?? 'Ceiling Panel'), box: { x: 0, y: 0, w: 1, h: 1 } },
-    { key: 'photo', type: 'photo', source: true, absolute: true, boxByAnchor: photos },
-    { key: 'drawing', type: 'lineart', source: true, absolute: true, boxByAnchor: drawings },
+    { key: 'photo', type: 'photo', source: true, absolute: true, boxByAnchor: photos, eraseByAnchor: options.photoErasures },
+    { key: 'drawing', type: 'lineart', source: true, absolute: true, boxByAnchor: drawings, eraseByAnchor: options.drawingErasures },
   ], examplesByAnchor: (options.examples ?? names.map(() => [])).map(list => list.map(e => ({
     ...e, role: e.role ?? 'usage', caption: e.caption ?? '',
   }))) }],
@@ -446,12 +446,12 @@ const CEILING_PANEL_SPECS = [
   ceilingPanelProduct(2,
     ['CP01 Teak (Ceiling)', 'CP02 Walnut (Ceiling)', 'CP03 Brown (Ceiling)', 'CP04 Grey (Ceiling)'],
     [
-      { x: 8, y: 40, w: 91, h: 38 }, { x: 108, y: 40, w: 91, h: 38 },
-      { x: 8, y: 146, w: 91, h: 38 }, { x: 108, y: 146, w: 91, h: 38 },
+      { x: 7, y: 52, w: 91, h: 25 }, { x: 107, y: 52, w: 91, h: 25 },
+      { x: 7, y: 151, w: 91, h: 29 }, { x: 107, y: 151, w: 91, h: 29 },
     ],
     [
-      { x: 7, y: 78, w: 92, h: 31 }, { x: 108, y: 78, w: 92, h: 31 },
-      { x: 7, y: 184, w: 92, h: 31 }, { x: 108, y: 184, w: 92, h: 31 },
+      { x: 3, y: 78, w: 99, h: 17 }, { x: 103, y: 78, w: 99, h: 17 },
+      { x: 3, y: 180, w: 99, h: 16 }, { x: 103, y: 180, w: 99, h: 16 },
     ],
     {
       anchors: [ceilingCard(7, 26), ceilingCard(107, 26), ceilingCard(7, 132), ceilingCard(107, 132)],
@@ -463,11 +463,12 @@ const CEILING_PANEL_SPECS = [
     }),
   ceilingPanelProduct(3,
     ['WCE01 Beige (Ceiling)', 'WCE02 Brown (Ceiling)'],
-    [{ x: 24, y: 48, w: 75, h: 43 }, { x: 114, y: 48, w: 75, h: 43 }],
-    [{ x: 12, y: 89, w: 88, h: 51 }, { x: 106, y: 79, w: 93, h: 62 }],
+    [{ x: 23, y: 61, w: 77, h: 45 }, { x: 113, y: 61, w: 77, h: 45 }],
+    [{ x: 12, y: 128, w: 80, h: 49 }, { x: 106, y: 161, w: 93, h: 19 }],
     {
       anchors: [ceilingCard(16, 28, 85, 115), ceilingCard(106, 28, 88, 115)],
       subtitle: '90mm(W) x 50mm(T) x 3000mm(L)',
+      drawingErasures: [[], [{ x: 147, y: 160, w: 53, h: 10 }]],
       examples: [
         [{ box: { x: 14, y: 188, w: 182, h: 91 }, caption: 'WCE01 installation', role: 'usage' }],
         [],
@@ -476,16 +477,20 @@ const CEILING_PANEL_SPECS = [
   ceilingPanelProduct(4,
     ['CLP01 White (Ceiling)', 'CLP02 Beige (Ceiling)', 'CLP03 Walnut (Ceiling)', 'CLP04 Brown (Ceiling)'],
     [
-      { x: 14, y: 43, w: 84, h: 55 }, { x: 108, y: 43, w: 88, h: 55 },
-      { x: 14, y: 149, w: 84, h: 55 }, { x: 108, y: 149, w: 88, h: 55 },
+      { x: 14, y: 62, w: 84, h: 36 }, { x: 108, y: 62, w: 88, h: 36 },
+      { x: 14, y: 168, w: 84, h: 36 }, { x: 108, y: 168, w: 88, h: 36 },
     ],
     [
-      { x: 10, y: 97, w: 89, h: 29 }, { x: 108, y: 97, w: 91, h: 29 },
-      { x: 10, y: 203, w: 89, h: 29 }, { x: 108, y: 203, w: 91, h: 29 },
+      { x: 8, y: 101, w: 92, h: 18 }, { x: 106, y: 101, w: 94, h: 18 },
+      { x: 8, y: 207, w: 92, h: 18 }, { x: 106, y: 207, w: 94, h: 18 },
     ],
     {
       anchors: [ceilingCard(8, 29), ceilingCard(106, 29), ceilingCard(8, 135), ceilingCard(106, 135)],
       subtitle: '255mm(W) x 3000mm(L)',
+      photoErasures: [
+      [{ x: 78, y: 70, w: 20, h: 10, mode: 'blend' }], [{ x: 172, y: 70, w: 22, h: 10, mode: 'blend' }],
+      [{ x: 78, y: 176, w: 20, h: 10, mode: 'blend' }], [{ x: 172, y: 176, w: 22, h: 10, mode: 'blend' }],
+      ],
     }),
 ]
 
