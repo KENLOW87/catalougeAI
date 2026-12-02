@@ -73,12 +73,19 @@ function Cell({ p, editable, onEdit, onDelete, highlighted, supplementaryInBand 
       <div className="dp-sub">{[dimensionsOnly ? p.dimensionText : p.subtitle, p.third].filter(Boolean).join(' · ')}</div>
     )}
   </>
+  const ceilingPairedStyle = ceilingPanel && !displayWithDrawing && showDrawing && !technicalVariants.length
+    ? {
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: 'minmax(0, 1fr) 25mm',
+        gap: '2mm',
+      }
+    : undefined
   return (
     <div className={`dp-item ${examples.length ? 'dp-item--examples' : ''} ${sideBySide ? 'dp-item--display-examples' : ''} ${displayWithDrawing ? 'dp-item--display-examples-with-drawing' : ''} ${technicalPair ? 'dp-item--technical-pair' : ''} ${sourcePair ? 'dp-item--source-pair' : ''} ${sourceTriple ? 'dp-item--source-triple' : ''} ${sourceExamplePair ? 'dp-item--source-example-pair' : ''} ${sourceStackedDisplay ? 'dp-item--source-stacked-display' : ''} ${carbonProfile ? 'dp-item--carbon-profile-edge' : ''} ${carbonProfileI ? 'dp-item--carbon-profile-i' : ''} ${carbonProfileTwoPane ? 'dp-item--carbon-profile-two-pane' : ''} ${sourceRow ? 'dp-item--source-row' : ''} ${ceilingPanel ? 'dp-item--ceiling-panel' : ''} ${editable && highlighted ? 'cell--highlighted' : ''}`} id={editable ? `product-${p.id}` : undefined} data-source-page={p.sourcePage ?? undefined}
          data-examples-pending={!checked && candidates.length ? 'true' : undefined}
          style={examples.length ? { '--example-image-size': examples.length > 4 ? '22mm' : '32mm' } : undefined}>
       <Badge n={p.slot} variant="default" />
-      <div className={`dp-visuals ${showDrawing ? 'dp-visuals--paired' : ''} ${variants.length && !technicalVariants.length ? 'dp-visuals--variants' : ''} ${technicalVariants.length ? 'dp-visuals--technical-variants' : ''} ${stackedVisuals ? 'dp-visuals--stacked' : ''} ${featuredVisuals ? 'dp-visuals--featured' : ''}`}>
+      <div className={`dp-visuals ${showDrawing ? 'dp-visuals--paired' : ''} ${variants.length && !technicalVariants.length ? 'dp-visuals--variants' : ''} ${technicalVariants.length ? 'dp-visuals--technical-variants' : ''} ${stackedVisuals ? 'dp-visuals--stacked' : ''} ${featuredVisuals ? 'dp-visuals--featured' : ''}`} style={ceilingPairedStyle}>
         <div className="dp-photo">
           {technicalVariants.length ? (
             <div className="dp-technical-variants" aria-label={`${p.name} thickness variations`}>
