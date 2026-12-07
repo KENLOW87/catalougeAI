@@ -48,7 +48,7 @@ const execFileAsync = promisify(execFile)
 // Bump whenever the stored shape of a known-source result changes. The 3D
 // reader now preserves each composed A/B/C source photo instead of reusing
 // the old split-panel extraction.
-const INGEST_CACHE_VERSION = 'local-read-v20-ceiling-panel-crops-layout'
+const INGEST_CACHE_VERSION = 'local-read-v21-300dpi-crop-fixes'
 const INGEST_CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../.cache/ingest')
 
 // The PDF bytes are the identity of an import.  The supplier often uploads the
@@ -275,11 +275,10 @@ async function rejectCatalogueAiExport(pdfPath) {
 }
 
 const VISION_DPI = 150     // what Claude looks at - keeps the image within sane token cost
-// 200 DPI gives an A4 source render roughly 1650px wide, enough for the
-// measured product crops and dimension drawings. 300/400 DPI multiplied the
-// pixels without improving the source boxes, and made known uploads render
-// heavily on the small live server.
-const ASSET_DPI = 200
+// 300 DPI gives sharper text for OCR and cleaner product photo crops.
+// The previous 200 DPI left small text and dimension labels blurry,
+// causing repeated OCR misreads and rough crop edges.
+const ASSET_DPI = 300
 const MAX_PAGES = 12
 // pdftoppm is single-threaded per page; rendering pages one at a time left every
 // core but one idle for the whole import. Capped below the full core count so the
@@ -452,11 +451,11 @@ function cutAsset(page, box, kind) {
 
   if (kind === 'drawing') {
     // Line art: keep the ink, drop the graded tint behind it.
-    // The trim gap is deliberately narrow. A dimension label sits ~35px from its
-    // drawing and must stay; a fragment of a NEIGHBOURING product sits ~75px away
-    // and must go. 60 separates the two.
+    // The trim gap scales with render DPI. At 200 DPI, 60px separated a
+    // dimension label (~35px away) from a neighbour (~75px away). At 300 DPI
+    // those distances are 1.5× larger, so the gap must grow proportionally.
     img = whiteToTransparent(keepInk(img))
-    img = trimToContent(img, { gap: 60, pad: 6 })
+    img = trimToContent(img, { gap: 90, pad: 8 })
   } else {
     // Photos remain the complete source rectangle. Do not flatten the
     // background, isolate a silhouette, remove labels, or trim the crop: the
@@ -1525,8 +1524,8 @@ function cropDetectedProduct(page, box) {
  * photo exactly as snapped.
  */
 function cleanPhotoCrop(img) {
-  const { img: whitened, changed, light } = whitenBackground(img, { tol: 30, agreement: 0.5 })
-  return light ? img : changed ? trimToContent(keepLargestBlob(whitened), { gap: 45, pad: 4 }) : img
+  const { img: whitened, changed, light } = whitenBackground(img, { tol: 25, agreement: 0.5 })
+  return light ? img : changed ? trimToContent(keepLargestBlob(whitened), { gap: 55, pad: 5 }) : img
 }
 
 /** Builds one review draft in the shape its destination category expects. */

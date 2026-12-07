@@ -64,7 +64,7 @@ export function crop(img, x0, y0, w, h) {
 }
 
 /** Flattens a flat, uniform background to pure white. Refuses when it isn't flat. */
-export function whitenBackground(img, { tol = 30, agreement = 0.6, forced = null } = {}) {
+export function whitenBackground(img, { tol = 25, agreement = 0.6, forced = null } = {}) {
   const { width, height, data } = img
   const px = (x, y) => { const i = (y * width + x) * 4; return [data[i], data[i + 1], data[i + 2]] }
 
@@ -91,7 +91,7 @@ export function whitenBackground(img, { tol = 30, agreement = 0.6, forced = null
   // Prefer preserving a bright catalogue photo over an aggressive cutout. A
   // white product on a pale grey/wood background is still readable in the
   // original crop, while segmentation can erase its edges and highlights.
-  const light = lum >= 205 && brightBorder >= 0.60
+  const light = lum >= 205 && brightBorder >= 0.55
   if (!forced && agree <= agreement) return { img, changed: false, bg, agree, light }
 
   const out = blank(width, height)
@@ -111,7 +111,7 @@ export function whitenBackground(img, { tol = 30, agreement = 0.6, forced = null
  * damaged by an automatic cutout.
  */
 export function flattenDarkBackground(img, options = {}) {
-  const result = whitenBackground(img, { tol: 30, agreement: 0.5, ...options })
+  const result = whitenBackground(img, { tol: 25, agreement: 0.5, ...options })
   return !result.light && result.changed ? result.img : img
 }
 
@@ -181,7 +181,7 @@ const inkMask = (img, white) => {
  * ink-bearing columns (tolerating small internal gaps, since a product may
  * legitimately have a gap in the middle), then the same for rows.
  */
-export function trimToContent(img, { gap = 45, pad = 5, white = 247 } = {}) {
+export function trimToContent(img, { gap = 55, pad = 6, white = 247 } = {}) {
   const { width, height } = img
   const mask = inkMask(img, white)
 
@@ -283,7 +283,7 @@ function dilateMask(mask, width, height, r) {
  * pixel count -- a label must win by how much actual product it holds, not by how
  * far its dilation halo happened to spread into blank background.
  */
-export function keepLargestBlob(img, { white = 244, closeRadius = 5 } = {}) {
+export function keepLargestBlob(img, { white = 244, closeRadius = 7 } = {}) {
   const { width, height, data } = img
   const n = width * height
   const ink = inkMask(img, white)
