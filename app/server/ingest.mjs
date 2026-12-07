@@ -13,8 +13,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, rename } from 'node:fs/promises'
-import { tmpdir, cpus } from 'node:os'
+import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, rename, stat, open } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -275,15 +275,18 @@ async function rejectCatalogueAiExport(pdfPath) {
 }
 
 const VISION_DPI = 150     // what Claude looks at - keeps the image within sane token cost
-// 300 DPI gives sharper text for OCR and cleaner product photo crops.
-// The previous 200 DPI left small text and dimension labels blurry,
-// causing repeated OCR misreads and rough crop edges.
-const ASSET_DPI = 300
+// 250 DPI balances sharper text/crops with the constrained memory on the
+// Render free tier. 300 DPI is ideal locally but risks OOM on the live server.
+const ASSET_DPI = 250
 const MAX_PAGES = 12
 // pdftoppm is single-threaded per page; rendering pages one at a time left every
 // core but one idle for the whole import. Capped below the full core count so the
 // machine stays usable for everything else while an import is running.
-const PAGE_RENDER_CONCURRENCY = Math.max(1, Math.min(4, cpus().length - 1))
+// A PDF page at 250 DPI can occupy tens of MB while Poppler and the image
+// decoder are both alive. Rendering four pages concurrently made the live
+// free-tier worker run out of memory, killing the process and losing its
+// in-memory upload job. One page at a time is slower but keeps the import alive.
+const PAGE_RENDER_CONCURRENCY = 1
 
 const BOX = {
   type: 'object',
@@ -452,10 +455,10 @@ function cutAsset(page, box, kind) {
   if (kind === 'drawing') {
     // Line art: keep the ink, drop the graded tint behind it.
     // The trim gap scales with render DPI. At 200 DPI, 60px separated a
-    // dimension label (~35px away) from a neighbour (~75px away). At 300 DPI
-    // those distances are 1.5× larger, so the gap must grow proportionally.
+    // dimension label (~35px away) from a neighbour (~75px away). At 250 DPI
+    // those distances are 1.25× larger, so the gap grows proportionally.
     img = whiteToTransparent(keepInk(img))
-    img = trimToContent(img, { gap: 90, pad: 8 })
+    img = trimToContent(img, { gap: 75, pad: 7 })
   } else {
     // Photos remain the complete source rectangle. Do not flatten the
     // background, isolate a silhouette, remove labels, or trim the crop: the
@@ -845,7 +848,9 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
   }
 
   try {
-    const pdfPath = join(dir, 'upload.pdf')
+    const sourcePath = pdfInput && typeof pdfInput === 'object' && pdfInput.path
+      ? String(pdfInput.path) : null
+    const pdfPath = sourcePath ?? join(dir, 'upload.pdf')
 
     // `Buffer.from(x, 'base64')` NEVER THROWS. Given truncated or non-base64 input
     // it quietly decodes as far as it can and hands back whatever that produced, so
@@ -856,19 +861,32 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     // The browser's binary upload path passes the bytes directly. Keep the
     // base64 branch for older API clients, but never expand a new large PDF
     // again after it has already arrived at the server.
-    const bytes = Buffer.isBuffer(pdfInput) ? pdfInput : Buffer.from(pdfInput, 'base64')
-    if (expectedBytes && Math.abs(bytes.length - expectedBytes) > 16) {
+    const bytes = sourcePath ? null : (Buffer.isBuffer(pdfInput) ? pdfInput : Buffer.from(pdfInput, 'base64'))
+    const receivedBytes = sourcePath ? (await stat(pdfPath)).size : bytes.length
+    if (expectedBytes && Math.abs(receivedBytes - expectedBytes) > 16) {
       throw new Error(
-        `The upload arrived incomplete — ${bytes.length.toLocaleString()} bytes of ` +
+        `The upload arrived incomplete — ${receivedBytes.toLocaleString()} bytes of ` +
         `${expectedBytes.toLocaleString()}. Try it again; if it keeps happening the file ` +
         `may be too large for the browser to send in one piece.`)
     }
-    if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') {
+    let header
+    if (sourcePath) {
+      const handle = await open(pdfPath, 'r')
+      try {
+        header = Buffer.alloc(5)
+        await handle.read(header, 0, 5, 0)
+      } finally {
+        await handle.close()
+      }
+    } else {
+      header = bytes.subarray(0, 5)
+    }
+    if (header.toString('latin1') !== '%PDF-') {
       throw new Error(
         'That file is not a PDF. It does not begin with "%PDF-", so whatever was ' +
         'uploaded is either not a PDF or did not survive the upload intact.')
     }
-    await writeFile(pdfPath, bytes)
+    if (!sourcePath) await writeFile(pdfPath, bytes)
     await rejectCatalogueAiExport(pdfPath)
 
     // THE REGISTER COMES FIRST, because it is the only evidence here taken
@@ -934,7 +952,10 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     // Cache only layouts that are fully deterministic and explicitly known.
     // Unknown PDFs may depend on AI interpretation and must always go through
     // their normal review path.
-    const cacheKey = localOnlyKnownCatalogue
+    // File-backed server jobs deliberately skip the byte-hash cache here: the
+    // upload has already been moved out of RAM, and reading a 100+ MB supplier
+    // PDF back into a Buffer would recreate the OOM that this path avoids.
+    const cacheKey = localOnlyKnownCatalogue && bytes
       ? ingestCacheKey(bytes, filename, intoCategory,
           sourceVariant ? `${sourceProfile}:${sourceVariant}` : sourceProfile,
           registered?.entry
@@ -1406,7 +1427,9 @@ export async function ingestPdf(pdfInput, onProgress = () => {}, intoCategory = 
     // Photo background cleanup is a paid AI call per photo — it must never run
     // automatically during import. It stays a separate, explicit step the admin
     // (or the assistant, on request) triggers after reviewing the extracted photos.
-    const sourceDocument = sourceDocumentFor(bytes, filename, count)
+    const sourceDocument = await sourceDocumentFor(
+      sourcePath ? { path: pdfPath, byteLength: receivedBytes } : bytes,
+      filename, count)
     attachImportEvidence(products, sourceDocument)
     const photoTreatment = { processed: 0, preserved: 0, failed: 0, total: 0, warnings: [] }
     // `sourceProfile` is the reader this import actually ran with, reported

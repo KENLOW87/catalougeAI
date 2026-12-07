@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { attachImportEvidence, sourceDocumentFor } from './import-evidence.mjs'
 
-const first = sourceDocumentFor(Buffer.from('%PDF-version-one'), 'supplier.pdf', 3)
-const second = sourceDocumentFor(Buffer.from('%PDF-version-two'), 'supplier.pdf', 3)
+const first = await sourceDocumentFor(Buffer.from('%PDF-version-one'), 'supplier.pdf', 3)
+const second = await sourceDocumentFor(Buffer.from('%PDF-version-two'), 'supplier.pdf', 3)
 assert.notEqual(first.id, second.id, 'different source versions need different document identities')
 const products = [{
   id: 'p1', name: 'P1', sourcePage: 2, readBy: 'rules', photo: 'photo', drawing: 'drawing',

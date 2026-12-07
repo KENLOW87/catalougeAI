@@ -1,8 +1,10 @@
 import express from 'express'
 import puppeteer from 'puppeteer-core'
 import { existsSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { ingestPdf, ingestImage, hasCredentials, hasGeminiCredentials, hasOpenAICredentials } from './ingest.mjs'
 import { BUILTIN_SPECS } from './readers/index.mjs'
 import { editProductImage } from './ai-image.mjs'
@@ -444,7 +446,7 @@ app.post('/api/ingest', ingestHandler)
 // streaming endpoint below for older clients, but let the current browser start
 // the work and poll a short-lived job endpoint instead.
 const pdfJobs = new Map()
-const PDF_JOB_TTL = 30 * 60 * 1000
+const PDF_JOB_TTL = 60 * 60 * 1000
 // A completed review can contain many rendered image data URLs. Sending that
 // JSON as one response is large enough for Render's proxy to answer 502 even
 // though the extraction itself succeeded. Keep each polling response small.
@@ -457,17 +459,18 @@ function prunePdfJobs() {
   }
 }
 
-function queuePdfIngest({ bytes, into, filename, expectedBytes }) {
+function queuePdfIngest({ pdfPath, uploadDir, into, filename, expectedBytes }) {
   prunePdfJobs()
   const job = {
     id: randomUUID(), status: 'working', progress: 'Starting…', result: null,
     error: null, cancelled: false, createdAt: Date.now(), finishedAt: 0,
-    bytes,
+    pdfPath,
+    uploadDir,
   }
   pdfJobs.set(job.id, job)
   void (async () => {
     try {
-      const result = await ingestPdf(job.bytes, message => { job.progress = message }, into,
+      const result = await ingestPdf({ path: job.pdfPath }, message => { job.progress = message }, into,
         () => job.cancelled, filename, expectedBytes)
       job.resultBytes = JSON.stringify(result)
       job.resultParts = Math.max(1, Math.ceil(job.resultBytes.length / PDF_JOB_RESULT_PART_SIZE))
@@ -476,14 +479,16 @@ function queuePdfIngest({ bytes, into, filename, expectedBytes }) {
       job.status = job.cancelled || error?.name === 'IngestCancelled' ? 'cancelled' : 'failed'
       job.error = String(error?.message ?? error)
     } finally {
-      job.bytes = null
+      await rm(job.uploadDir, { recursive: true, force: true }).catch(() => {})
+      job.pdfPath = null
+      job.uploadDir = null
       job.finishedAt = Date.now()
     }
   })()
   return job
 }
 
-app.post('/api/ingest-pdf/start', express.raw({ type: 'application/pdf', limit: '300mb' }), (req, res) => {
+app.post('/api/ingest-pdf/start', express.raw({ type: 'application/pdf', limit: '300mb' }), async (req, res) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) {
     return res.status(400).json({ error: 'PDF bytes required' })
   }
@@ -492,8 +497,17 @@ app.post('/api/ingest-pdf/start', express.raw({ type: 'application/pdf', limit: 
   // catalogue never falls through to the slow generic reader.
   const into = String(req.headers['x-catalogue-into'] || req.query?.into || '') || null
   const filename = String(req.headers['x-catalogue-filename'] || req.query?.filename || '')
+  const uploadDir = await mkdtemp(join(tmpdir(), 'catalogue-upload-'))
+  const pdfPath = join(uploadDir, 'upload.pdf')
+  try {
+    await writeFile(pdfPath, req.body)
+  } catch (error) {
+    await rm(uploadDir, { recursive: true, force: true }).catch(() => {})
+    return res.status(500).json({ error: `Could not store the uploaded PDF: ${error.message}` })
+  }
   const job = queuePdfIngest({
-    bytes: req.body,
+    pdfPath,
+    uploadDir,
     into,
     filename,
     expectedBytes: Number(req.headers['x-upload-bytes']) || req.body.length,

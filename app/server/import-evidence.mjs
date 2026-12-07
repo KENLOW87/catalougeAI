@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 
 const box = value => value && ['x', 'y', 'w', 'h'].every(key => Number.isFinite(value[key]))
   ? { x: value.x, y: value.y, w: value.w, h: value.h }
@@ -12,13 +13,22 @@ const asset = (role, sourcePage, sourceBox, method, extra = {}) => ({
   ...extra,
 })
 
-export function sourceDocumentFor(bytes, filename, pageCount) {
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
+export async function sourceDocumentFor(input, filename, pageCount) {
+  const hash = createHash('sha256')
+  let byteLength
+  if (input && typeof input === 'object' && input.path) {
+    byteLength = Number(input.byteLength) || 0
+    for await (const chunk of createReadStream(input.path)) hash.update(chunk)
+  } else {
+    byteLength = input.length
+    hash.update(input)
+  }
+  const sha256 = hash.digest('hex')
   return {
     id: `pdf:${sha256.slice(0, 24)}`,
     sha256,
     filename: String(filename || 'uploaded.pdf'),
-    byteLength: bytes.length,
+    byteLength,
     pageCount,
     evidenceVersion: 1,
   }
