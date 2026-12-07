@@ -298,7 +298,9 @@ export default function IngestDialog({ existingByCategory, intoCategory, catalog
       // review payload are fetched through short requests.
       const started = await res.json()
       if (!started.jobId) throw new Error('The server did not return an upload job.')
-      ingestJobRef.current = started.jobId
+      let currentJobId = started.jobId
+      let jobRecoveryAttempts = 0
+      ingestJobRef.current = currentJobId
       let transientPollFailures = 0
       const transientStatuses = new Set([429, 502, 503, 504])
       const retryDelay = (response, attempt) => {
@@ -321,7 +323,7 @@ export default function IngestDialog({ existingByCategory, intoCategory, catalog
         const parts = []
         for (let index = 0; index < total; index++) {
           for (;;) {
-            const partRes = await fetch(apiUrl(`/api/ingest-pdf/jobs/${started.jobId}?part=${index}`), { signal: ctl.signal })
+            const partRes = await fetch(apiUrl(`/api/ingest-pdf/jobs/${currentJobId}?part=${index}`), { signal: ctl.signal })
             if (partRes.ok) {
               const part = await partRes.json()
               parts[part.index] = part.part
@@ -341,7 +343,7 @@ export default function IngestDialog({ existingByCategory, intoCategory, catalog
       for (;;) {
         let statusRes
         try {
-          statusRes = await fetch(apiUrl(`/api/ingest-pdf/jobs/${started.jobId}`), { signal: ctl.signal })
+          statusRes = await fetch(apiUrl(`/api/ingest-pdf/jobs/${currentJobId}`), { signal: ctl.signal })
         } catch (error) {
           if (error?.name === 'AbortError') throw error
           transientPollFailures += 1
@@ -353,6 +355,38 @@ export default function IngestDialog({ existingByCategory, intoCategory, catalog
           throw error
         }
         if (!statusRes.ok) {
+          // Jobs are intentionally in-memory so a large review result does not
+          // need a second durable catalogue store. If the server restarts or a
+          // proxy sends the next request to a fresh worker, the browser still
+          // has the original File and can safely requeue it once. This avoids
+          // making the user pick the same PDF again while still surfacing a
+          // genuine repeated failure.
+          if (statusRes.status === 404 && jobRecoveryAttempts < 1) {
+            jobRecoveryAttempts += 1
+            setProgress('The upload job was lost — restarting the PDF import…')
+            const retryRes = await fetch(apiUrl(pdfRoute), {
+              method: 'POST',
+              signal: ctl.signal,
+              headers: {
+                'Content-Type': 'application/pdf',
+                'X-Catalogue-Into': importTarget ?? '',
+                'X-Catalogue-Filename': file.name,
+                'X-Upload-Bytes': String(file.size),
+                ...activityHeaders(jobId),
+              },
+              body: file,
+            })
+            if (!retryRes.ok) {
+              const detail = await retryRes.text().catch(() => '')
+              throw new Error(`Could not restart the PDF import (${retryRes.status}): ${detail.slice(0, 240) || 'the server stopped responding.'}`)
+            }
+            const restarted = await retryRes.json()
+            if (!restarted.jobId) throw new Error('The server did not return a replacement upload job.')
+            currentJobId = restarted.jobId
+            ingestJobRef.current = currentJobId
+            transientPollFailures = 0
+            continue
+          }
           if (transientStatuses.has(statusRes.status) && transientPollFailures < 40) {
             transientPollFailures += 1
             await waitForRetry(statusRes, transientPollFailures, 'Reconnecting to the upload job')
