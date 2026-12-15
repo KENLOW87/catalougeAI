@@ -452,8 +452,8 @@ const CEILING_PANEL_SPECS = [
   ceilingPanelProduct(2,
     ['CP01 Teak (Ceiling)', 'CP02 Walnut (Ceiling)', 'CP03 Brown (Ceiling)', 'CP04 Grey (Ceiling)'],
     [
-      { x: 7, y: 52, w: 91, h: 25 }, { x: 107, y: 52, w: 91, h: 25 },
-      { x: 7, y: 151, w: 91, h: 29 }, { x: 107, y: 151, w: 91, h: 29 },
+      { x: 3, y: 35, w: 101, h: 42 }, { x: 105, y: 35, w: 103, h: 42 },
+      { x: 3, y: 135, w: 101, h: 42 }, { x: 105, y: 135, w: 103, h: 42 },
     ],
     [
       { x: 3, y: 78, w: 99, h: 17 }, { x: 103, y: 78, w: 99, h: 17 },
