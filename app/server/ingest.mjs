@@ -48,7 +48,7 @@ const execFileAsync = promisify(execFile)
 // Bump whenever the stored shape of a known-source result changes. The 3D
 // reader now preserves each composed A/B/C source photo instead of reusing
 // the old split-panel extraction.
-const INGEST_CACHE_VERSION = 'local-read-v21-300dpi-crop-fixes'
+const INGEST_CACHE_VERSION = 'local-read-v25-trim-transparent-edges'
 const INGEST_CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '../.cache/ingest')
 
 // The PDF bytes are the identity of an import.  The supplier often uploads the
@@ -508,23 +508,12 @@ function cutSourcePhotoAsset(page, box, { exact = false, productOnly = false } =
 function nativePhoto(nativePage, assetPage, box, { productOnly = false } = {}) {
   const image = matchNativePdfImage(nativePage, box, assetPage)
   if (!image?.data) return null
-  // Embedded PNG/JPEG photos can bypass the rendered-page crop, so apply the
-  // same conservative dark-background pass to them. Never trim or touch light
-  // photography, and leave formats we cannot decode unchanged.
-  const match = image.data.match(/^data:(image\/(?:png|jpeg));base64,(.+)$/)
-  if (!match) return null
-  try {
-    const source = readImage(Buffer.from(match[2], 'base64'))
-    if(!matchesRenderedPhoto(source,crop(assetPage,box.x,box.y,box.w,box.h)))return null
-    const cleaned = productOnly
-      ? trimTransparent(whiteToTransparent(source, 247), { pad: 3 })
-      : flattenDarkBackground(source)
-    return cleaned === source
-      ? image.data
-      : `data:image/png;base64,${toBuffer(cleaned).toString('base64')}`
-  } catch {
-    return null
-  }
+  // Return the native image AS-IS — no pixel-based cropping or background
+  // manipulation. The ML-based background remover (rembg) in
+  // prepareImportPhotos handles isolation cleanly without damaging edges.
+  // The old whitenBackground/keepLargestBlob/trimToContent pipeline is
+  // bypassed; it was the source of rough cutouts and product edge damage.
+  return image.data
 }
 
 function preferNativePhotos(product, nativePage, assetPage, preserveRendered = false, exactRendered = false) {

@@ -195,7 +195,7 @@ app.post('/api/export', async (req, res) => {
     await page.waitForSelector('.cat-page', {timeout:60_000})
 
     // Wait for the same presentation-only drawing crop used by the editor.
-    await page.waitForFunction(() => !document.querySelector('[data-drawing-pending="true"], [data-examples-pending="true"]'), { timeout: 60_000 })
+    await page.waitForFunction(() => !document.querySelector('[data-drawing-pending="true"], [data-examples-pending="true"], [data-layout-pending="true"]'), { timeout: 60_000 })
     // Make sure every image has decoded before printing, or the PDF can come out blank.
     await page.evaluate(async () => {
       const imgs = [...document.images]

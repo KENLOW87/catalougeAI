@@ -5,6 +5,7 @@ import { PVC_SEED } from '../lib/categories/pvc.js'
 import { prepareDrawingDisplay } from '../lib/drawing-display.js'
 import { usageExamples, isDimensionReference, exampleHeading, examplesBesideProduct } from '../lib/product-layout.js'
 import { isOriginalProductCard } from '../lib/source-photo-match.js'
+import { pickLayout, displayColumns } from '../lib/adaptive-layout.js'
 
 function DrawingImage({ src }) {
   const [prepared, setPrepared] = useState(null)
@@ -16,6 +17,61 @@ function DrawingImage({ src }) {
   }, [src])
   const ready = prepared?.source === src
   return <img src={ready ? prepared.image : src} data-drawing-pending={ready ? undefined : 'true'} alt="Dimension drawing" />
+}
+
+// Measures the product photo once so the layout can choose wide vs tall.
+function usePhotoRatio(src) {
+  const [state, setState] = useState({ src: null, ratio: null })
+  useEffect(() => {
+    if (!src) return
+    let active = true
+    const img = new Image()
+    img.onload = () => { if (active) setState({ src, ratio: img.naturalWidth / Math.max(1, img.naturalHeight) }) }
+    img.onerror = () => { if (active) setState({ src, ratio: null }) }
+    img.src = src
+    return () => { active = false }
+  }, [src])
+  return { ratio: state.src === src ? state.ratio : null, ready: !src || state.src === src }
+}
+
+// Content-aware card: layout is chosen from what the product HAS (photo /
+// drawing / display images) and the photo's shape — see lib/adaptive-layout.js.
+function AdaptiveCell({ p, showDrawing, examples, info, editable, highlighted, onEdit, onDelete, examplesPending }) {
+  const { ratio, ready } = usePhotoRatio(p.photo)
+  const layout = pickLayout({ hasDrawing: Boolean(showDrawing), displayCount: examples.length, photoRatio: ratio })
+  const displayCols = displayColumns(examples.length)
+  // Structural class names (dp-photo / dp-drawing-frame / dp-examples /
+  // dp-examples-grid) are kept: export, editor and audits rely on them.
+  return (
+    <div className={`dp-item dp-adaptive dp-adaptive--${layout.mode} dp-adaptive--${layout.orientation} ${layout.gallery ? 'dp-adaptive--gallery' : ''} ${editable && highlighted ? 'cell--highlighted' : ''}`}
+         id={editable ? `product-${p.id}` : undefined} data-source-page={p.sourcePage ?? undefined}
+         data-layout={layout.mode} data-layout-pending={ready ? undefined : 'true'}
+         data-examples-pending={examplesPending ? 'true' : undefined}>
+      <Badge n={p.slot} variant="default" />
+      <div className="dp-adaptive-grid" style={{ gridTemplateAreas: layout.areas, gridTemplateColumns: layout.columns, gridTemplateRows: layout.rows }}>
+        <div className="dp-photo dp-adaptive-photo">
+          {p.photo
+            ? <img className={p.photoDisplayBackground === 'dark-neutral' ? 'photo-contrast-dark' : undefined} src={p.photo} alt={p.name} />
+            : <span className="dp-missing">no photo</span>}
+        </div>
+        {showDrawing && <div className="dp-drawing-frame dp-adaptive-drawing"><DrawingImage src={p.drawing} /></div>}
+        {examples.length > 0 && (
+          <div className="dp-examples dp-adaptive-display">
+            <div className="dp-examples-grid" style={{ gridTemplateColumns: `repeat(${displayCols}, minmax(0, 1fr))` }}>
+              {examples.map((example, i) => (
+                <figure key={i}>
+                  <img src={example.image} alt={example.caption || `${p.name} — display ${i + 1}`} />
+                  {example.caption && <figcaption>{example.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      {info}
+      {editable && <Hit product={p} onEdit={onEdit} onDelete={onDelete} />}
+    </div>
+  )
 }
 
 // The default catalogue page.
@@ -73,13 +129,22 @@ function Cell({ p, editable, onEdit, onDelete, highlighted, supplementaryInBand 
       <div className="dp-sub">{[dimensionsOnly ? p.dimensionText : p.subtitle, p.third].filter(Boolean).join(' · ')}</div>
     )}
   </>
-  const ceilingPairedStyle = ceilingPanel && !displayWithDrawing && showDrawing && !technicalVariants.length
-    ? {
-        gridTemplateColumns: 'minmax(0, 1fr)',
-        gridTemplateRows: 'minmax(0, 1fr) 25mm',
-        gap: '2mm',
-      }
-    : undefined
+  // Content-aware layout for every ordinary card. Bespoke source layouts
+  // (accessories source pages, carbon profiles, foam board rows, variant /
+  // finish strips, LED stacked/featured) keep their reviewed templates.
+  // stacked/featured visuals are the LED (Accessories page 1) template only;
+  // they used to switch on for ANY catalogue's first page and silently kept
+  // e.g. Ceiling Panel on the old fixed layout.
+  const ledStacked = (stackedVisuals || featuredVisuals) && p.categoryId === 'accessories'
+  const bespoke = variants.length || technicalVariants.length || technicalPair || sourcePair ||
+    sourceTriple || sourceExamplePair || sourceStackedDisplay || carbonProfile || sourceRow ||
+    ledStacked
+  if (!bespoke) {
+    return <AdaptiveCell p={p} showDrawing={showDrawing} examples={examples} info={info}
+      editable={editable} highlighted={highlighted} onEdit={onEdit} onDelete={onDelete}
+      examplesPending={!checked && candidates.length > 0} />
+  }
+  const ceilingPairedStyle = undefined
   return (
     <div className={`dp-item ${examples.length ? 'dp-item--examples' : ''} ${sideBySide ? 'dp-item--display-examples' : ''} ${displayWithDrawing ? 'dp-item--display-examples-with-drawing' : ''} ${technicalPair ? 'dp-item--technical-pair' : ''} ${sourcePair ? 'dp-item--source-pair' : ''} ${sourceTriple ? 'dp-item--source-triple' : ''} ${sourceExamplePair ? 'dp-item--source-example-pair' : ''} ${sourceStackedDisplay ? 'dp-item--source-stacked-display' : ''} ${carbonProfile ? 'dp-item--carbon-profile-edge' : ''} ${carbonProfileI ? 'dp-item--carbon-profile-i' : ''} ${carbonProfileTwoPane ? 'dp-item--carbon-profile-two-pane' : ''} ${sourceRow ? 'dp-item--source-row' : ''} ${ceilingPanel ? 'dp-item--ceiling-panel' : ''} ${editable && highlighted ? 'cell--highlighted' : ''}`} id={editable ? `product-${p.id}` : undefined} data-source-page={p.sourcePage ?? undefined}
          data-examples-pending={!checked && candidates.length ? 'true' : undefined}

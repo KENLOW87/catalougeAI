@@ -3,8 +3,27 @@ import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { editProductImage } from './ai-image.mjs'
 import { finishProductCutout } from './dimension-photo.mjs'
+import { removeBackgroundBase64, checkBridge } from './python-bridge.mjs'
 
 const instruction = 'Isolate ONLY the actual catalogue product. Remove the original background, hands, people, props, supports, and captions or dimension labels outside the product. Preserve the full product, original shape, colour, finish, texture and actual markings. Return a transparent PNG. Do not add a background or shadow. Do not invent or redraw dimensions.'
+
+/**
+ * Try local ML-based background removal (rembg) first.
+ * Returns the processed base64 data URL, or null if unavailable/failed.
+ */
+async function tryLocalRemoveBackground(source, tmpDir) {
+  try {
+    const bridge = await checkBridge()
+    if (!bridge.available || !bridge.rembg) return null
+
+    // Extract base64 from data URL
+    const base64 = source.replace(/^data:image\/[^;]+;base64,/, '')
+    const result = await removeBackgroundBase64(base64, tmpDir)
+    return `data:image/png;base64,${result}`
+  } catch {
+    return null  // Fall back to OpenAI
+  }
+}
 
 // One final pass for ALL PDF readers/categories, after extraction/native-image
 // selection. Only explicit photo fields are eligible; drawings/pages never enter.
@@ -30,9 +49,15 @@ export async function prepareImportPhotos(products, {
     if (product.exception?.variant?.photo) jobs.push({ product, owner: product.exception.variant, key: 'photo', label: 'exception variant' })
   }
   if (!jobs.length) return { processed: 0, preserved, failed: 0, total: preserved, warnings: [] }
-  if (!keyAvailable) throw new Error('OPENAI_API_KEY diperlukan untuk mengasingkan foto produk semasa upload PDF. Drawing asal akan dikekalkan.')
+  // Local rembg (opt-in: CATALOGUE_LOCAL_BG=1, needs the project .venv) only
+  // stands in for the DEFAULT paid editor. A caller that injects its own
+  // editor (tests, the bot, a reviewed pipeline) keeps it.
+  const useLocalBg = process.env.CATALOGUE_LOCAL_BG === '1' && edit === editProductImage &&
+    !!(await checkBridge().catch(() => null))?.rembg
+  if (!keyAvailable && !useLocalBg) throw new Error('OPENAI_API_KEY diperlukan untuk mengasingkan foto produk semasa upload PDF. Drawing asal akan dikekalkan.')
   const warnings = [], cache = new Map()
   let processed = 0, failed = 0
+  const tmpDir = resolve('.tmp', 'rembg-' + Date.now())
   for (const [index, job] of jobs.entries()) {
     if (shouldStop()) { const error = new Error('Import cancelled.'); error.name = 'IngestCancelled'; throw error }
     const { product, owner, key, label } = job
@@ -49,11 +74,20 @@ export async function prepareImportPhotos(products, {
       const hash = createHash('sha256').update(source).digest('hex')
       let treated = cache.get(hash)
       if (!treated) {
-        const controller = new AbortController()
-        const timer = setInterval(() => { if (shouldStop()) controller.abort() }, 500)
-        try {
-          treated = finishProductCutout(await edit(source, instruction, { productOnly: true, signal: controller.signal }))
-        } finally { clearInterval(timer) }
+        // Try FREE local rembg first, then fall back to paid OpenAI
+        if (useLocalBg) {
+          onProgress(`Mengasingkan produk ${index + 1}/${jobs.length} secara tempatan (rembg)…`)
+          treated = await tryLocalRemoveBackground(source, tmpDir)
+          if (treated) treated = finishProductCutout(treated)
+        }
+        if (!treated && keyAvailable) {
+          const controller = new AbortController()
+          const timer = setInterval(() => { if (shouldStop()) controller.abort() }, 500)
+          try {
+            treated = finishProductCutout(await edit(source, instruction, { productOnly: true, signal: controller.signal }))
+          } finally { clearInterval(timer) }
+        }
+        if (!treated) throw new Error('Neither rembg nor OpenAI could process this photo')
         cache.set(hash, treated)
       }
       if (shouldStop()) { const error = new Error('Import cancelled.'); error.name = 'IngestCancelled'; throw error }

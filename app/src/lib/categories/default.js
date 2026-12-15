@@ -200,7 +200,7 @@ export function defaultCategoryFor(parent, chrome = null) {
           if (support) { const band = []; band.supportFor = sourceProducts; sourceRows.push(band) }
           const sourceGap = sourcePage === 3 ? 4 : 5
           const availableSource = PAGE_H - flowTop - BOTTOM_MARGIN - sourceGap * (sourceRows.length - 1)
-          const rowHeights = sourcePage === 2 ? [104, 104, 41]
+          const rowHeights = sourcePage === 2 ? [112, 112, 36]
             : sourcePage === 3 ? (support ? [160, Math.max(70, availableSource - 164)] : [availableSource])
             : sourcePage === 4 ? [Math.floor((availableSource - sourceGap) / 2), Math.ceil((availableSource - sourceGap) / 2)]
             : sourceRows.map(() => Math.floor(availableSource / sourceRows.length))

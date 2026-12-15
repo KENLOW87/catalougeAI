@@ -169,12 +169,16 @@ export function matchNativePdfImage(nativePage, sourceBox, renderedPage) {
     const inImage = overlap / Math.max(1, targetArea)
     const centre = centreIn(image, target)
     const pageSized = image.w > nativePage.width * 0.82 || image.h > nativePage.height * 0.82
-    const tooLarge = imageArea > targetArea * 8
+    const tooLarge = imageArea > targetArea * 12
     const ratio = Math.abs(Math.log((image.w / Math.max(1, image.h)) /
       (target.w / Math.max(1, target.h))))
-    const score = (centre ? 3 : 0) + inTarget * 4 + inImage * 2 - ratio * 0.35 - (pageSized ? 5 : 0) - (tooLarge ? 3 : 0)
+    // Relaxed scoring: prefer images whose centre is in the target area,
+    // even when the image itself is larger than the measured box. The old
+    // tight criteria rejected valid product photos because the spec box
+    // was smaller than the actual printed image.
+    const score = (centre ? 3 : 0) + inTarget * 4 + inImage * 2 - ratio * 0.2 - (pageSized ? 5 : 0) - (tooLarge ? 3 : 0)
     return { image, score, overlap, centre, inTarget, inImage, pageSized, tooLarge }
-  }).filter(c => c.overlap > 0 && c.centre && !c.image.unsafe && !c.pageSized && !c.tooLarge && c.inTarget >= 0.2)
+  }).filter(c => c.overlap > 0 && c.centre && !c.image.unsafe && !c.pageSized && !c.tooLarge && c.inTarget >= 0.1)
     .sort((a, b) => b.score - a.score)
   return candidates[0]?.image ?? null
 }

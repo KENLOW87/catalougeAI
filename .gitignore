@@ -12,3 +12,6 @@ app/__scratch_*.mjs
 app/data/activity/
 app/data/published/
 app/.cache/
+
+__pycache__/
+*.pyc
